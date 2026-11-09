@@ -16,11 +16,11 @@ public:
     ~ShaderProgram() = default;
 
     [[nodiscard]] const eastl::vector<u32>& GetByteCode() const { return ByteCode; }
-    [[nodiscard]] const ShaderReflection& GetReflection() const { return ReflectionLayout; }
+    [[nodiscard]] const BindlessShaderReflection& GetReflection() const { return ReflectionLayout; }
 
 private:
     friend class CompileContext;
     eastl::vector<u32> ByteCode{};
-    ShaderReflection ReflectionLayout{};
+    BindlessShaderReflection ReflectionLayout{};
 };
 }

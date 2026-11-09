@@ -23,8 +23,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_SCAN_FOR_MODULES ON)
 set(CMAKE_CXX_MODULE_STD ON)
 
-add_subdirectory(engine)
-
 set(CMAKE_CORVORIUM_RESOURCES_DIR "${CMAKE_CURRENT_SOURCE_DIR}/resources")
 
+add_subdirectory(engine)
 add_subdirectory(test/testApp)

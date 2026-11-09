@@ -22,3 +22,6 @@ target_sources(CorvoriumEngine
         private/CommandBuffer.cppm
 )
 
+target_include_directories(CorvoriumEngine PRIVATE "${CMAKE_CORVORIUM_RESOURCES_DIR}/shaders/include")
+message(STATUS "======================${CMAKE_CORVORIUM_RESOURCES_DIR}/shaders/include")
+

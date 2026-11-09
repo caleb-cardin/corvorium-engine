@@ -43,37 +43,23 @@ ShaderResourceType FromSlangType(slang::BindingType Binding)
 {
     switch (Binding)
     {
+    case slang::BindingType::Texture:
+        return ShaderResourceType::Texture;
     case slang::BindingType::Sampler:
         return ShaderResourceType::Sampler;
-    case slang::BindingType::Texture:
-        return ShaderResourceType::SampledTexture;
-    case slang::BindingType::ConstantBuffer:
-        return ShaderResourceType::UniformBuffer;
-    case slang::BindingType::TypedBuffer:
-        return ShaderResourceType::UniformTexelBuffer;
-    case slang::BindingType::RawBuffer:
-        return ShaderResourceType::StorageBuffer;
     case slang::BindingType::CombinedTextureSampler:
         return ShaderResourceType::CombinedTextureSampler;
-    case slang::BindingType::InlineUniformData:
-        return ShaderResourceType::InlineUniformBlock;
     case slang::BindingType::RayTracingAccelerationStructure:
         return ShaderResourceType::AccelerationStructure;
-
     case slang::BindingType::MutableTexture:
         return ShaderResourceType::StorageTexture;
-    case slang::BindingType::MutableTypedBuffer:
-        return ShaderResourceType::StorageTexelBuffer;
-    case slang::BindingType::MutableRawBuffer:
-        return ShaderResourceType::StorageBuffer;
-
 
     case slang::BindingType::PushConstant:
         return ShaderResourceType::PushConstant;
 
     default:
         CRVM_ASSERT_MSG(false, "Unhandled ShaderResourceType");
-        return ShaderResourceType::Sampler;
+        return ShaderResourceType::Unknown;
     }
 }
 

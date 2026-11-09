@@ -28,6 +28,7 @@ private:
     Slang::ComPtr<slang::ISession> Session{nullptr};
 
     [[nodiscard]] ResultValue<ShaderReflection> Reflect(Slang::ComPtr<slang::IComponentType>& LinkedProgram) const;
-    static [[nodiscard]] ShaderPipelineType ValidateShaderFileAsPipeline(slang::ProgramLayout* ProgramLayout);
+    [[nodiscard]] ResultValue<BindlessShaderReflection> BindlessReflect(Slang::ComPtr<slang::IComponentType>& LinkedProgram, const eastl::string& File) const;
+    static [[nodiscard]] ShaderPipelineType GetShaderPipeline(slang::ProgramLayout* ProgramLayout);
 };
 }

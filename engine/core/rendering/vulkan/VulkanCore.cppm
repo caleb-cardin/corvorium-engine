@@ -35,6 +35,7 @@ public:
     [[nodiscard]] ResultValue<CommandBuffer> AllocateCommandBuffer(OS::WindowHandle Window, i32 Priority) override;
     [[nodiscard]] RenderError EndFrame(OS::WindowHandle Window) override;
 
+    [[nodiscard]] RenderError InitializeShaderCompiler(const eastl::vector<eastl::string>& IncludePaths) override;
     [[nodiscard]] ResultValue<ShaderHandle> ShaderCreate(const eastl::string& Name) override;
 
     [[nodiscard]] ResultValue<PipelineHandle> PipelineCreate(const GraphicsPipelineCreateParams& Params) override;

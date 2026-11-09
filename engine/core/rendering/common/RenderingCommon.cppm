@@ -68,20 +68,10 @@ DECLARE_FLAG_TYPE_NS(ShaderStageFlags, Rendering::ShaderStageFlagBits, Rendering
 namespace Rendering {
 export enum class ShaderResourceType {
     Unknown,
-    // read only constant buffer
-    UniformBuffer,
-    // read-write mutable buffer
-    StorageBuffer,
-    // read only typed constant buffer
-    UniformTexelBuffer,
-    // read-write typed mutable buffer
-    StorageTexelBuffer,
-    // read only, sampled image
-    SampledTexture,
+    // write-only image
+    Texture,
     // read-write image
     StorageTexture,
-    // inline uniform data
-    InlineUniformBlock,
     // standalone sampler
     Sampler,
     // texture & sampler

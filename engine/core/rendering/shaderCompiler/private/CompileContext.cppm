@@ -1,6 +1,7 @@
 // Copyright © 2026 Caleb Cardin. All rights reserved.
 module;
-#include "shader/shared/SemanticNames.h"
+
+#include "shaders/shared/Bindless.slangh"
 #include "common/Assert.hpp"
 #include "common/Logging.hpp"
 #include "EASTL/array.h"
@@ -19,6 +20,9 @@ import :ShaderProgram;
 import Flags;
 
 namespace Corvorium::ShaderCompiler {
+
+// TODO bindless refactor
+
 ResultValue<ShaderProgram> CompileContext::Compile(const eastl::string& File) const
 {
     CRVM_ASSERT(Session.get());
@@ -84,56 +88,11 @@ ResultValue<ShaderProgram> CompileContext::Compile(const eastl::string& File) co
     shader.ByteCode.resize(byteCodeBlob->getBufferSize());
     std::memcpy(shader.ByteCode.data(), byteCodeBlob->getBufferPointer(), byteCodeBlob->getBufferSize());
 
-    ResultValue<ShaderReflection> result = Reflect(linkedProg);
+    ResultValue<BindlessShaderReflection> result = BindlessReflect(linkedProg, File);
     CRVM_LOG_RETURN_IF(!result.has_value(), ResultError(result.error()), ShaderCompilerLogger, kError, "Shader reflection failed.");
     shader.ReflectionLayout = eastl::move(result.value());
 
-
     return shader;
-}
-
-using TypeKind = slang::TypeReflection::Kind;
-
-static void ProcessParameterReflection(ShaderReflection& Reflection,
-                                       eastl::string_hash_map<Rendering::ShaderBindingEntry*>& LeafVariables,
-                                       slang::VariableLayoutReflection* VariableLayout,
-                                       eastl::optional<u32> InheritedSet = {})
-{
-    slang::TypeLayoutReflection* typeLayout = VariableLayout->getTypeLayout();
-    const TypeKind typeKind = typeLayout->getKind();
-    if (typeKind == TypeKind::ParameterBlock || typeKind == TypeKind::Struct)
-    {
-        eastl::optional<u32> set = typeKind == TypeKind::ParameterBlock
-                                       ? VariableLayout->getBindingSpace(VariableLayout->getCategory())
-                                       : InheritedSet;
-        u32 fieldCount = typeLayout->getFieldCount();
-        for (u32 i = 0; i < fieldCount; ++i)
-        {
-            ProcessParameterReflection(Reflection, LeafVariables, typeLayout->getFieldByIndex(i), set);
-        }
-    }
-    else
-    {
-        Rendering::ShaderBindingEntry& bindingEntry = Reflection.BindingEntries.emplace_back();
-        bindingEntry.Name = VariableLayout->getName();
-        bindingEntry.Type = FromSlangType(typeLayout->getBindingRangeType(0));
-        bindingEntry.Set = InheritedSet.has_value()
-                               ? InheritedSet.value()
-                               : static_cast<u32>(VariableLayout->getBindingSpace(VariableLayout->getCategory()));
-        bindingEntry.Binding = VariableLayout->getBindingIndex();
-        SlangInt bindingCount = typeLayout->getBindingRangeBindingCount(0);
-        bindingEntry.Count = bindingCount == SLANG_UNBOUNDED_SIZE ? eastl::optional<u32>{} : static_cast<u32>(bindingCount);
-
-        if (bindingEntry.Type == ShaderResourceType::StorageBuffer || bindingEntry.Type == ShaderResourceType::UniformBuffer)
-        {
-            if (slang::TypeLayoutReflection* elementLayout = typeLayout->getElementTypeLayout())
-            {
-                bindingEntry.ElementSize.emplace(elementLayout->getSize());
-            }
-        }
-
-        LeafVariables.insert(VariableLayout->getName(), &bindingEntry);
-    }
 }
 
 static void ProcessPushConstantReflection(ShaderReflection& Reflection,
@@ -148,83 +107,8 @@ static void ProcessPushConstantReflection(ShaderReflection& Reflection,
     PushVariables.insert(VariableLayout->getName(), &pushConstantEntry);
 }
 
-static void ProcessShaderStageFlags(eastl::string_hash_map<Rendering::ShaderBindingEntry*>& BindingMap,
-                                    eastl::string_hash_map<Rendering::ShaderPushConstantEntry*>& PushConstantMap,
-                                    Rendering::ShaderStageFlagBits Stage,
-                                    slang::VariableLayoutReflection* VariableLayout)
-{
-    slang::ParameterCategory category = VariableLayout->getCategory();
 
-    if (category == slang::ParameterCategory::VaryingInput || category == slang::ParameterCategory::VaryingOutput)
-    {
-        return;
-    }
-
-    if (category != slang::ParameterCategory::PushConstantBuffer)
-    {
-        slang::TypeLayoutReflection* typeLayout = VariableLayout->getTypeLayout();
-        const TypeKind typeKind = typeLayout->getKind();
-        if (typeKind == TypeKind::ParameterBlock || typeKind == TypeKind::Struct)
-        {
-            u32 fieldCount = typeLayout->getFieldCount();
-            for (u32 i = 0; i < fieldCount; ++i)
-            {
-                ProcessShaderStageFlags(BindingMap, PushConstantMap, Stage, typeLayout->getFieldByIndex(i));
-            }
-        }
-        else
-        {
-            const char* name = VariableLayout->getName();
-            if (name && BindingMap.contains(name))
-            {
-                BindingMap[name]->Stage |= Stage;
-            }
-        }
-    }
-    else
-    {
-        const char* name = VariableLayout->getName();
-        if (PushConstantMap.contains(name))
-        {
-            PushConstantMap[name]->Stage |= Stage;
-        }
-    }
-}
-
-using TypeScalar = slang::TypeReflection::ScalarType;
-
-static [[nodiscard]] ShaderCompilerError ProcessVertexAttributes(eastl::vector<Rendering::VertexAttributeEntry>& ReflectionAttributes,
-                                                                 slang::VariableLayoutReflection* VariableLayout)
-{
-    slang::ParameterCategory category = VariableLayout->getCategory();
-    if (category != slang::ParameterCategory::VaryingInput)
-    {
-        return ShaderCompilerError::Success;
-    }
-
-    Rendering::VertexAttributeEntry& vertexAttribute = ReflectionAttributes.emplace_back();
-    vertexAttribute.Location = VariableLayout->getBindingIndex();
-
-    slang::TypeLayoutReflection* typeLayout = VariableLayout->getTypeLayout();
-    vertexAttribute.Format = FromSlangType(typeLayout->getScalarType(), static_cast<u8>(typeLayout->getRowCount()));
-
-    eastl::string_view semName = VariableLayout->getSemanticName();
-    if (semName == SHADER_SEMANTIC_NAME_POSITION) vertexAttribute.Semantic = SemanticType::Position;
-    else if (semName == SHADER_SEMANTIC_NAME_NORMAL) vertexAttribute.Semantic = SemanticType::Normal;
-    else if (semName == SHADER_SEMANTIC_NAME_TEXCOORD) vertexAttribute.Semantic = SemanticType::TextureCoord;
-    else if (semName == SHADER_SEMANTIC_NAME_COLOR) vertexAttribute.Semantic = SemanticType::Color;
-    else
-    {
-        CRVM_LOG(ShaderCompilerLogger, kError, "Shader contained undefined semantic vertex attribute.");
-        return ShaderCompilerError::ShaderCompileFailure;
-    }
-
-    vertexAttribute.SemanticIndex = static_cast<u32>(VariableLayout->getSemanticIndex());
-
-    return ShaderCompilerError::Success;
-}
-
-ResultValue<ShaderReflection> CompileContext::Reflect(Slang::ComPtr<slang::IComponentType>& LinkedProgram) const
+ResultValue<BindlessShaderReflection> CompileContext::BindlessReflect(Slang::ComPtr<slang::IComponentType>& LinkedProgram, const eastl::string& File) const
 {
     Slang::ComPtr<slang::IBlob> diagnostics{};
     slang::ProgramLayout* programLayout = LinkedProgram->getLayout(0, diagnostics.writeRef());
@@ -235,74 +119,62 @@ ResultValue<ShaderReflection> CompileContext::Reflect(Slang::ComPtr<slang::IComp
                        "Failed to get shader layout: {}",
                        reinterpret_cast<const char*>(diagnostics->getBufferPointer()));
 
+
+    BindlessShaderReflection reflect{};
+
+    reflect.Type = GetShaderPipeline(programLayout);
+
     u32 parameterCount = programLayout->getParameterCount();
-
-    ShaderReflection Reflect{};
-
-    Reflect.Type = ValidateShaderFileAsPipeline(programLayout);
-    CRVM_LOG_RETURN_IF(Reflect.Type == ShaderPipelineType::Unknown,
-                       ResultError(ShaderCompilerError::InvalidShaderFile),
-                       ShaderCompilerLogger,
-                       kError,
-                       "Shader file-as-pipeline validation failed!"); {
-        eastl::string_hash_map<Rendering::ShaderBindingEntry*> bindingVariables;
-        eastl::string_hash_map<Rendering::ShaderPushConstantEntry*> pushConstantVariables;
-        for (u32 i = 0; i < parameterCount; ++i)
+    for (u32 i = 0; i < parameterCount; ++i)
+    {
+        slang::VariableLayoutReflection* varLayout = programLayout->getParameterByIndex(i);
+        slang::TypeLayoutReflection* typeLayout = varLayout->getTypeLayout();
+        const ShaderResourceType bindingType = FromSlangType(typeLayout->getBindingRangeType(0));
+        const char* name = varLayout->getName();
+        if (bindingType == ShaderResourceType::PushConstant)
         {
-            slang::VariableLayoutReflection* varLayout = programLayout->getParameterByIndex(i);
-            slang::ParameterCategory category = varLayout->getCategory();
-            if (category != slang::ParameterCategory::PushConstantBuffer)
+            slang::TypeLayoutReflection* elementLayout = typeLayout->getElementTypeLayout();
+            auto& pc = reflect.PushConstants.emplace_back();
+            pc.Name = name;
+            pc.Offset = static_cast<u32>(varLayout->getOffset());
+            pc.Size = static_cast<u32>(elementLayout->getSize());
+            pc.Stage = ShaderStageFlagBits::Vertex; // TEMP
+        }
+        else
+        {
+            // TODO check all expected bindless arrays
+            // add global bindless descriptor to all shaders
+            // figure out the push constant stuff.
+            const char* name = varLayout->getName();
+            const u32 set = static_cast<u32>(varLayout->getBindingSpace(varLayout->getCategory()));
+            if (set == 0) // bindless global set
             {
-                if (category == slang::ParameterCategory::VaryingInput || category == slang::ParameterCategory::VaryingOutput)
-                {
-                    continue;
-                }
-                ProcessParameterReflection(Reflect, bindingVariables, varLayout);
+                const u32 binding = varLayout->getBindingIndex();
+                if (binding == 0 && (bindingType != ShaderResourceType::Texture || std::strcmp(name, BINDLESS_TEXTURE_ARRAY_NAME) != 0))
+                    return ResultError(ShaderCompilerError::ShaderReflectionFailure);
+                else if (binding == 1 && (bindingType != ShaderResourceType::Sampler || std::strcmp(name, BINDLESS_SAMPLER_ARRAY_NAME) != 0))
+                    return ResultError(ShaderCompilerError::ShaderReflectionFailure);
             }
             else
             {
-                ProcessPushConstantReflection(Reflect, pushConstantVariables, varLayout);
-            }
-        }
-
-        u32 entryPointCount = static_cast<u32>(programLayout->getEntryPointCount());
-        for (u32 i = 0; i < entryPointCount; ++i)
-        {
-            ShaderReflection::EntryPoint& newEntryPoint = Reflect.EntryPoints.emplace_back();
-            slang::EntryPointReflection* entryPoint = programLayout->getEntryPointByIndex(i);
-            u32 entryParameterCount = entryPoint->getParameterCount();
-            newEntryPoint.Name = entryPoint->getName();
-            newEntryPoint.Stage = FromSlangType(entryPoint->getStage());
-
-            // Loop through params
-            for (u32 j = 0; j < entryParameterCount; ++j)
-            {
-                slang::VariableLayoutReflection* varLayout = entryPoint->getParameterByIndex(i);
-                ProcessShaderStageFlags(bindingVariables, pushConstantVariables, newEntryPoint.Stage, varLayout);
-
-                if (newEntryPoint.Stage == Rendering::ShaderStageFlagBits::Vertex)
-                {
-                    newEntryPoint.VertexAttributes.emplace();
-                    const ShaderCompilerError err = ProcessVertexAttributes(newEntryPoint.VertexAttributes.value(), varLayout);
-                    if (err != ShaderCompilerError::Success)
-                    {
-                        return ResultError(err);
-                    }
-                }
             }
         }
     }
 
-    eastl::sort(Reflect.BindingEntries.begin(),
-                Reflect.BindingEntries.end(),
-                [](const Rendering::ShaderBindingEntry& lhs, const Rendering::ShaderBindingEntry& rhs) {
-                    return lhs.Set < rhs.Set;
-                });
+    u32 entryPointCount = static_cast<u32>(programLayout->getEntryPointCount());
+    for (u32 i = 0; i < entryPointCount; ++i)
+    {
+        BindlessShaderReflection::EntryPoint& newEntryPoint = reflect.EntryPoints.emplace_back();
+        slang::EntryPointReflection* entryPoint = programLayout->getEntryPointByIndex(i);
+        u32 entryParameterCount = entryPoint->getParameterCount();
+        newEntryPoint.Name = entryPoint->getName();
+        newEntryPoint.Stage = FromSlangType(entryPoint->getStage());
+    }
 
-    return Reflect;
+    return reflect;
 }
 
-ShaderPipelineType CompileContext::ValidateShaderFileAsPipeline(slang::ProgramLayout* ProgramLayout)
+ShaderPipelineType CompileContext::GetShaderPipeline(slang::ProgramLayout* ProgramLayout)
 {
     static constexpr ShaderStageFlags RasterExclusiveFlags{
         ShaderStageFlagBits::Vertex |

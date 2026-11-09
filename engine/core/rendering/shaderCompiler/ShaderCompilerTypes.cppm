@@ -78,4 +78,26 @@ export struct ShaderReflection {
     eastl::vector<Rendering::ShaderBindingEntry> BindingEntries{};
     eastl::vector<Rendering::ShaderPushConstantEntry> PushConstants{};
 };
+
+export struct BindlessShaderReflection {
+public:
+
+    struct EntryPoint {
+        eastl::string Name;
+        Rendering::ShaderStageFlagBits Stage;
+    };
+
+    BindlessShaderReflection() = default;
+    BindlessShaderReflection(const ShaderReflection&) = delete;
+    BindlessShaderReflection& operator=(const ShaderReflection&) = delete;
+
+    BindlessShaderReflection(BindlessShaderReflection&&) noexcept = default;
+    BindlessShaderReflection& operator=(BindlessShaderReflection&&) noexcept = default;
+
+    ~BindlessShaderReflection() = default;
+
+    ShaderPipelineType Type{ShaderPipelineType::Unknown};
+    eastl::vector<EntryPoint> EntryPoints{};
+    eastl::vector<Rendering::ShaderPushConstantEntry> PushConstants{};
+};
 }

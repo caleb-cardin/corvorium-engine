@@ -146,20 +146,10 @@ inline vk::DescriptorType ToVulkanType(ShaderResourceType Type)
 {
     switch (Type)
     {
-    case ShaderResourceType::UniformBuffer:
-        return vk::DescriptorType::eUniformBuffer;
-    case ShaderResourceType::StorageBuffer:
-        return vk::DescriptorType::eStorageBuffer;
-    case ShaderResourceType::UniformTexelBuffer:
-        return vk::DescriptorType::eUniformTexelBuffer;
-    case ShaderResourceType::StorageTexelBuffer:
-        return vk::DescriptorType::eStorageTexelBuffer;
-    case ShaderResourceType::SampledTexture:
-        return vk::DescriptorType::eSampledImage;
+    case ShaderResourceType::Texture:
+        return vk::DescriptorType::eStorageImage;
     case ShaderResourceType::StorageTexture:
         return vk::DescriptorType::eStorageImage;
-    case ShaderResourceType::InlineUniformBlock:
-        return vk::DescriptorType::eInlineUniformBlock;
     case ShaderResourceType::Sampler:
         return vk::DescriptorType::eSampler;
     case ShaderResourceType::CombinedTextureSampler:
