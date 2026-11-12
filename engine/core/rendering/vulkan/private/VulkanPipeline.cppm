@@ -36,7 +36,7 @@ ResultValue<VulkanPipeline> VulkanPipeline::Create(const VulkanGraphicsPipelineC
     renderInfo.depthAttachmentFormat = surfaceInfo.DepthStencilFormat;
     renderInfo.stencilAttachmentFormat = surfaceInfo.DepthStencilFormat;
 
-    GraphicsPipelineDescBuilder builder{}; // builder needs to stay in scope as
+    GraphicsPipelineDescBuilder builder{}; // builder needs to stay in scope
     builder.SetRenderingCreateInfo(&renderInfo)
             .AddMultiShader(shader->Module, StageInfos)
             .SetLayout(shader->Layout)

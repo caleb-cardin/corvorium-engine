@@ -5,6 +5,7 @@ module;
 #include "common/Logging.hpp"
 
 #include "EASTL/string_hash_map.h"
+#include "EASTL/string.h"
 #include "EASTL/optional.h"
 #include "EASTL/sort.h"
 #include "EASTL/span.h"
@@ -22,6 +23,8 @@ import :VulkanUtils;
 
 // Slang shader files are considered to always consists of set of shaders composing complete pipelines.
 
+// TODO bindless refactor
+
 namespace Corvorium::Rendering::Vulkan {
 struct VulkanShader {
     VulkanShader() = default;
@@ -35,14 +38,11 @@ struct VulkanShader {
         ShaderStageFlagBits Stage;
     };
 
-
     ShaderHandle Handle{};
     eastl::vector<EntryPoint> EntryPoints{};
-    eastl::optional<eastl::vector<Rendering::VertexAttributeEntry>> VertexAttributes{};
     Auto<vk::ShaderModule> Module{nullptr};
     Auto<vk::PipelineLayout> Layout{nullptr};
-    eastl::string_hash_map<ShaderBindingEntry> BindingMap{};
-    eastl::vector<vk::DescriptorSetLayout> DescriptorLayouts{};
+    Auto<vk::DescriptorSetLayout> DescriptorLayout{nullptr};
     eastl::vector<vk::PushConstantRange> PushConstantRanges{};
 };
 
@@ -52,12 +52,13 @@ class VulkanShaderCache {
 public:
     VulkanShaderCache() = delete;
     VulkanShaderCache(const VulkanShaderCache&) = delete;
-    VulkanShaderCache(VulkanShaderCache&&) = delete;
-    VulkanShaderCache& operator=(const VulkanShaderCache&) noexcept = default;
+    VulkanShaderCache(VulkanShaderCache&&) = default;
+    VulkanShaderCache& operator=(const VulkanShaderCache&) noexcept = delete;
     VulkanShaderCache& operator=(VulkanShaderCache&&) noexcept = default;
     ~VulkanShaderCache();
 
-    VulkanShaderCache(vk::Device InDevice, FileSystem::IFileProvider* InFileProvider);
+    static ResultValue<VulkanShaderCache> Create(vk::Device InDevice, FileSystem::IFileProvider* InFileProvider, const eastl::vector<eastl::string>& IncludePaths);
+
 
     [[nodiscard]] ShaderCompiler::CompileContext* GetDefaultCompileContext() const { return DefaultCompileContext.get(); }
 
@@ -72,6 +73,8 @@ private:
 
     eastl::string_hash_map<ShaderHandle> FileToHandleMap{};
     eastl::vector_map<ShaderHandle, VulkanShader> HandleToShaderMap{};
+
+    VulkanShaderCache(vk::Device InDevice, FileSystem::IFileProvider* InFileProvider, eastl::unique_ptr<ShaderCompiler::CompileContext>&& CompileContext);
 
     void CreateDescriptorData(const eastl::vector<Rendering::ShaderBindingEntry>& Bindings,
                               eastl::vector<vk::DescriptorSetLayout>& OutLayouts);
@@ -89,23 +92,38 @@ VulkanShaderCache::~VulkanShaderCache()
     }
 }
 
-VulkanShaderCache::VulkanShaderCache(vk::Device InDevice,
-                                     FileSystem::IFileProvider* InFileProvider)
-    : Device{InDevice}
-    , FileProvider{InFileProvider}
-    , DefaultCompileContext{}
+ResultValue<VulkanShaderCache> VulkanShaderCache::Create(vk::Device InDevice,
+    FileSystem::IFileProvider* InFileProvider,
+    const eastl::vector<eastl::string>& IncludePaths)
 {
     namespace SC = ShaderCompiler;
 
     SC::ShaderCompiler::Initialize();
 
-    CRVM_ASSERT(Device);
-    CRVM_ASSERT(FileProvider);
+    CRVM_ASSERT(InDevice);
+    CRVM_ASSERT(InFileProvider);
     CRVM_ASSERT(SC::ShaderCompiler::IsInitialized());
 
-    SC::ResultValue<SC::CompileContext> result = SC::ShaderCompiler::CreateCompileContext(SC::kDefaultEnvironmentSettings);
-    CRVM_ASSERT(result.has_value());
-    DefaultCompileContext = eastl::make_unique<SC::CompileContext>(eastl::move(result.value()));
+    ShaderCompiler::EnvironmentSettings Env{};
+    for (const auto& vPath : IncludePaths)
+    {
+        auto resultPath = InFileProvider->ResolveVirtualPath(vPath);
+        CRVM_LOG_CONTINUE_IF(!resultPath.has_value(), VulkanLogger, kWarning, "Shader cache ignoring search path: {}", vPath.c_str());
+        Env.SearchPaths.emplace_back(eastl::move(resultPath.value()));
+    }
+    SC::ResultValue<SC::CompileContext> result = SC::ShaderCompiler::CreateCompileContext(Env);
+    CRVM_LOG_RETURN_IF(!result.has_value(), ResultError(RenderError::InitializationFailed), VulkanLogger, kError, "Failed to create shader compiler context.");
+
+    return VulkanShaderCache{InDevice, InFileProvider, eastl::make_unique<SC::CompileContext>(eastl::move(result.value()))};
+}
+
+VulkanShaderCache::VulkanShaderCache(vk::Device InDevice,
+                                     FileSystem::IFileProvider* InFileProvider,
+                                     eastl::unique_ptr<ShaderCompiler::CompileContext>&& CompileContext)
+    : Device{InDevice}
+    , FileProvider{InFileProvider}
+    , DefaultCompileContext{eastl::move(CompileContext)}
+{
 }
 
 ResultValue<const VulkanShader*> VulkanShaderCache::GetOrCreateShader(const eastl::string& ShaderPath,
@@ -150,20 +168,13 @@ ResultValue<const VulkanShader*> VulkanShaderCache::GetOrCreateShader(const east
     shader.Handle = ShaderHandle::New();
     shader.Module = moduleResult.value;
 
-    for (const auto& entry: program.GetReflection().EntryPoints)
+    shader.EntryPoints.reserve(program.GetReflection().EntryPoints.size());
+    for (const auto& entry : program.GetReflection().EntryPoints)
     {
-        shader.EntryPoints.emplace_back(VulkanShader::EntryPoint{
-            .Name = entry.Name,
-            .Stage = entry.Stage
-        });
-        if (entry.VertexAttributes.has_value())
-        {
-            const auto& vertexAttributes = entry.VertexAttributes.value();
-            shader.VertexAttributes.emplace(vertexAttributes);
-        }
+        shader.EntryPoints.emplace_back(VulkanShader::EntryPoint{entry.Name, entry.Stage});
     }
 
-    CreateDescriptorData(program.GetReflection().BindingEntries, shader.DescriptorLayouts);
+    //CreateDescriptorData(program.GetReflection().BindingEntries, shader.DescriptorLayouts);
 
     shader.PushConstantRanges.reserve(program.GetReflection().PushConstants.size());
     for (const auto& pushConstant: program.GetReflection().PushConstants)
@@ -171,9 +182,9 @@ ResultValue<const VulkanShader*> VulkanShaderCache::GetOrCreateShader(const east
         shader.PushConstantRanges.emplace_back(Util::ToVulkanType(pushConstant.Stage), pushConstant.Offset, pushConstant.Size);
     }
 
-    vk::PipelineLayoutCreateInfo info;
-    info.setLayoutCount = static_cast<u32>(shader.DescriptorLayouts.size());
-    info.pSetLayouts = shader.DescriptorLayouts.data();
+    vk::PipelineLayoutCreateInfo info{};
+    // info.setLayoutCount = static_cast<u32>(shader.DescriptorLayouts.size());
+    // info.pSetLayouts = shader.DescriptorLayouts.data();
     info.pushConstantRangeCount = static_cast<u32>(shader.PushConstantRanges.size());
     info.pPushConstantRanges = shader.PushConstantRanges.data();
 
@@ -212,8 +223,7 @@ void VulkanShaderCache::CreateDescriptorData(const eastl::vector<ShaderBindingEn
 
         vk::DescriptorSetLayoutBinding& newBinding = layoutBindings.emplace_back();
         newBinding.binding = bindingInfo.Binding;
-        // TODO: bindless descriptor maximum
-        CRVM_ASSERT_MSG(bindingInfo.Count.has_value(), "Unbounded shader resource binding count unsupported.");
+        CRVM_ASSERT_MSG(bindingInfo.Count.has_value(), "Unbounded shader resource binding count unsupported."); // Here
         newBinding.descriptorCount = bindingInfo.Count.value();
         newBinding.descriptorType = Util::ToVulkanType(bindingInfo.Type);
         newBinding.stageFlags = Util::ToVulkanType(bindingInfo.Stage);
@@ -246,7 +256,7 @@ void VulkanShaderCache::TeardownShader(VulkanShader& Shader)
 {
     if (Shader.Module) Device.destroyShaderModule(Shader.Module);
     if (Shader.Layout) Device.destroyPipelineLayout(Shader.Layout);
-    for (const auto descriptorLayout: Shader.DescriptorLayouts) Device.destroyDescriptorSetLayout(descriptorLayout);
+    Device.destroyDescriptorSetLayout(Shader.DescriptorLayout);
     Shader.PushConstantRanges.clear();
 }
 }

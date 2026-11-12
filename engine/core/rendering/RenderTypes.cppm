@@ -16,6 +16,7 @@ export enum class RenderError {
     AlreadyInitialized,
     InvalidParameters,
     InvalidHandle,
+    NotSupported,
 
     // Framebuffer/swapchain
     WindowMinimized,

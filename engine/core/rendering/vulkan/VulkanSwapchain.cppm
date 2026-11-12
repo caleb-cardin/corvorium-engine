@@ -9,6 +9,7 @@ module;
 module Rendering:VulkanSwapchain;
 import vulkan;
 import :VulkanImage;
+import :VulkanQueue;
 import :VulkanUtils;
 import :Types;
 import std;
@@ -56,7 +57,7 @@ public:
     inline static constexpr i32 kOrderPriorityMax = std::numeric_limits<i32>::min();
     inline static constexpr i32 kOrderPriorityMin = std::numeric_limits<i32>::max();
 
-    static VulkanSwapchain CreateUninitializedSwapchain(vk::SurfaceKHR FromSurface) { return VulkanSwapchain{FromSurface}; }
+    static VulkanSwapchain CreateUninitializedSwapchain(VulkanCore* InCore, vk::SurfaceKHR FromSurface) { return VulkanSwapchain{InCore, FromSurface}; }
     static VulkanSwapchain CreateInitializedSwapchain(const VulkanSwapchainCreateParams& Params) { return VulkanSwapchain{Params}; }
 
     VulkanSwapchain(const VulkanSwapchain&) = delete;
@@ -96,7 +97,7 @@ public:
 
     [[nodiscard]] vk::Result InitializeCommandList();
     [[nodiscard]] vk::Result AllocateCommandBuffer(i32 Priority, vk::CommandBuffer& OutCmdBuf);
-    [[nodiscard]] vk::Result CompleteFrame(vk::Queue SubmitQueue);
+    [[nodiscard]] vk::Result CompleteFrame(VulkanQueue* SubmitQueue, VulkanQueue* PresentQueue);
 
     [[nodiscard]] void FillRenderingInfo(vk::RenderingAttachmentInfo& ColorAttachment,
                                          vk::RenderingAttachmentInfo& DepthAttachment,
@@ -131,7 +132,7 @@ private:
 
     VulkanSwapchain() = default;
     explicit VulkanSwapchain(const VulkanSwapchainCreateParams& Params);
-    explicit VulkanSwapchain(vk::SurfaceKHR InSurface);
+    explicit VulkanSwapchain(VulkanCore* InCore, vk::SurfaceKHR InSurface);
 
     bool CreateSyncPrimitives();
 

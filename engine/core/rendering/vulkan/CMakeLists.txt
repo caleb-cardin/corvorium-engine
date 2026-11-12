@@ -16,6 +16,7 @@ target_sources(CorvoriumEngine
         VulkanBuffer.cppm
         VulkanPipeline.cppm
         VulkanPipelineUtils.cppm
+        VulkanQueue.cppm
         VulkanSwapchain.cppm
         VulkanShaderCache.cppm
         VulkanCommandBuffer.cppm
@@ -25,5 +26,6 @@ target_sources(CorvoriumEngine
         private/VulkanImage.cppm
         private/VulkanBuffer.cppm
         private/VulkanPipeline.cppm
+        private/VulkanQueue.cppm
         private/VulkanSwapchain.cppm
 )

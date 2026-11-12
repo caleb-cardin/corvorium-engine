@@ -31,8 +31,9 @@ VulkanSwapchain::VulkanSwapchain(const VulkanSwapchainCreateParams& Params)
     CRVM_ASSERT(initialized);
 }
 
-VulkanSwapchain::VulkanSwapchain(vk::SurfaceKHR InSurface)
-    : Surface{InSurface}
+VulkanSwapchain::VulkanSwapchain(VulkanCore* InCore, vk::SurfaceKHR InSurface)
+    : Core{InCore}
+    , Surface{InSurface}
 {}
 
 VulkanSwapchain::~VulkanSwapchain()
@@ -77,42 +78,46 @@ bool VulkanSwapchain::Initialize(const VulkanSwapchainCreateParams& Params)
 
 void VulkanSwapchain::Teardown()
 {
+
     if (Core)
     {
         vk::Device device = Core->GetDevice();
 
-        ReleaseCommandResources();
+        if (device)
+        {
+            ReleaseCommandResources();
 
-        for (auto view: ImageViews)
-        {
-            device.destroyImageView(view);
-        }
-        ImageViews.clear();
-        Images.clear();
+            for (auto view: ImageViews)
+            {
+                device.destroyImageView(view);
+            }
+            ImageViews.clear();
+            Images.clear();
 
-        for (auto& pDepth: DepthImages)
-        {
-            pDepth.reset();
-        }
+            for (auto& pDepth: DepthImages)
+            {
+                pDepth.reset();
+            }
 
-        if (Swapchain) device.destroySwapchainKHR(Swapchain);
+            if (Swapchain) device.destroySwapchainKHR(Swapchain);
 
-        for (const auto& cmdPool: FrameCommandPools)
-        {
-            if (cmdPool) device.destroyCommandPool(cmdPool);
-        }
+            for (const auto& cmdPool: FrameCommandPools)
+            {
+                if (cmdPool) device.destroyCommandPool(cmdPool);
+            }
 
-        for (const auto& fence: InFlightFences)
-        {
-            if (fence) device.destroyFence(fence);
-        }
-        for (const auto& semaphore: ImageAvailableSemaphores)
-        {
-            if (semaphore) device.destroySemaphore(semaphore);
-        }
-        for (const auto& semaphore: FrameCompleteSemaphores)
-        {
-            device.destroySemaphore(semaphore);
+            for (const auto& fence: InFlightFences)
+            {
+                if (fence) device.destroyFence(fence);
+            }
+            for (const auto& semaphore: ImageAvailableSemaphores)
+            {
+                if (semaphore) device.destroySemaphore(semaphore);
+            }
+            for (const auto& semaphore: FrameCompleteSemaphores)
+            {
+                device.destroySemaphore(semaphore);
+            }
         }
 
         if (vk::Instance vulkanInstance = Core->GetInstance(); Surface)
@@ -306,8 +311,6 @@ vk::Result VulkanSwapchain::WaitForFence() const
     vk::Device device = Core->GetDevice();
     vk::Result res = device.waitForFences(1, &InFlightFences[CurrentFrame], true, kMaxTimeout);
     CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, res, VulkanLogger, kError, "Failed to wait for swapchain fences.");
-    res = device.resetFences(1, &InFlightFences[CurrentFrame]);
-    CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, res, VulkanLogger, kError, "Failed to reset swapchain fences.");
     return vk::Result::eSuccess;
 }
 
@@ -330,6 +333,8 @@ vk::Result VulkanSwapchain::Reset()
     vk::Device device = Core->GetDevice();
     vk::Result res = device.resetCommandPool(FrameCommandPools[CurrentFrame]);
     CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, res, VulkanLogger, kError, "Failed to reset swapchain frame data.");
+    res = device.resetFences(1, &InFlightFences[CurrentFrame]);
+    CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, res, VulkanLogger, kError, "Failed to reset swapchain fences.");
     FrameCommandLists[CurrentFrame].CommandBuffers.clear();
     return vk::Result::eSuccess;
 }
@@ -454,7 +459,7 @@ vk::Result VulkanSwapchain::AllocateCommandBuffer(i32 Priority, vk::CommandBuffe
     return vk::Result::eSuccess;
 }
 
-vk::Result VulkanSwapchain::CompleteFrame(vk::Queue SubmitQueue)
+vk::Result VulkanSwapchain::CompleteFrame(VulkanQueue* SubmitQueue, VulkanQueue* PresentQueue)
 {
     FrameCommandLists[CurrentFrame].Sort();
     const eastl::vector<FrameCommandList::OrderedBuffer>& cmdListBuffers = FrameCommandLists[CurrentFrame].CommandBuffers;
@@ -468,17 +473,35 @@ vk::Result VulkanSwapchain::CompleteFrame(vk::Queue SubmitQueue)
                          return In.Cb;
                      });
 
-    vk::PipelineStageFlags waitFlag = vk::PipelineStageFlagBits::eColorAttachmentOutput;
-    vk::SubmitInfo submitInfo;
-    submitInfo.waitSemaphoreCount = 1;
-    submitInfo.pWaitSemaphores = &ImageAvailableSemaphores[CurrentFrame];
-    submitInfo.pWaitDstStageMask = &waitFlag;
-    submitInfo.commandBufferCount = static_cast<u32>(cmdBuffers.size());
-    submitInfo.pCommandBuffers = cmdBuffers.data();
-    submitInfo.signalSemaphoreCount = 1;
-    submitInfo.pSignalSemaphores = &FrameCompleteSemaphores[LastAcquiredImage];
+    vk::PipelineStageFlags2 waitFlag = vk::PipelineStageFlagBits2::eColorAttachmentOutput;
 
-    vk::Result res = SubmitQueue.submit(submitInfo, InFlightFences[CurrentFrame]);
+    vk::SemaphoreSubmitInfo waitInfo{};
+    waitInfo.semaphore = ImageAvailableSemaphores[CurrentFrame];
+    waitInfo.stageMask = waitFlag;
+    waitInfo.deviceIndex = 0;
+
+    eastl::vector<vk::CommandBufferSubmitInfo> commandBufferInfos{cmdBuffers.size(), vk::CommandBufferSubmitInfo{}};
+    for (u32 i = 0; const auto& cmdBuffer : cmdBuffers)
+    {
+        vk::CommandBufferSubmitInfo& info = commandBufferInfos[i++];
+        info.commandBuffer = cmdBuffer;
+        info.deviceMask = 0x1;
+    }
+
+    vk::SemaphoreSubmitInfo signalInfo{};
+    signalInfo.semaphore = FrameCompleteSemaphores[LastAcquiredImage];
+    signalInfo.stageMask = vk::PipelineStageFlagBits2::eAllCommands;
+    signalInfo.deviceIndex = 0;
+
+    vk::SubmitInfo2 submitInfo{};
+    submitInfo.waitSemaphoreInfoCount = 1;
+    submitInfo.pWaitSemaphoreInfos = &waitInfo;
+    submitInfo.commandBufferInfoCount = static_cast<u32>(commandBufferInfos.size());
+    submitInfo.pCommandBufferInfos = commandBufferInfos.data();
+    submitInfo.signalSemaphoreInfoCount = 1;
+    submitInfo.pSignalSemaphoreInfos = &signalInfo;
+
+    vk::Result res = SubmitQueue->Submit(submitInfo, InFlightFences[CurrentFrame]);
     CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, res, VulkanLogger, kError, "Failed to submit commands to queue.");
 
     vk::PresentInfoKHR presentInfo;
@@ -489,7 +512,7 @@ vk::Result VulkanSwapchain::CompleteFrame(vk::Queue SubmitQueue)
     presentInfo.pImageIndices = &LastAcquiredImage;
     presentInfo.pResults = &res;
 
-    res = SubmitQueue.presentKHR(presentInfo);
+    res = PresentQueue->Present(presentInfo);
     CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess && res != vk::Result::eSuboptimalKHR,
                        res,
                        VulkanLogger,

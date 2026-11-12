@@ -12,28 +12,20 @@ import :RenderCore;
 import :VulkanSwapchain;
 import :VulkanPipeline;
 import :VulkanShaderCache;
+import :VulkanQueue;
 
 namespace Corvorium::Rendering::Vulkan {
 class VulkanCore final : public IRenderCore {
-    struct QueueData {
-        u32 FamilyIndex{};
-        u32 QueueIndex{};
-        vk::Queue Queue{};
-        vk::QueueFlags Flags{};
-    };
-
 public:
     VulkanCore() = default;
 
     // ==================================================================
-    // IRenderCor overridee
+    // IRenderCore override
     // ==================================================================
 
     ~VulkanCore() override;
 
-    [[nodiscard]] RenderError Initialize(Event::GlobalEventBus* EventHandler,
-                                         OS::Window* MainWindow,
-                                         FileSystem::IFileProvider* InFileProvider) override;
+    [[nodiscard]] RenderError Initialize(const RenderCoreCreateParams& Params) override;
 
     [[nodiscard]] bool IsInitialized() const override { return Initialized; }
 
@@ -74,14 +66,11 @@ private:
 
     vk::PhysicalDevice PhysicalDevice{nullptr};
     vk::Device Device{nullptr};
+    QueueManager QueueManager{};
 
     VmaAllocator Allocator{nullptr};
 
     vk::PipelineCache PipelineCache{nullptr};
-
-    QueueData GraphicsQueue{};
-    QueueData TransferQueue{};
-    u32 PresentQueueFamily{};
 
     Util::SurfaceInfo SurfaceInfo{};
     eastl::vector_map<OS::WindowHandle, VulkanSwapchain> Swapchains{};
@@ -95,7 +84,7 @@ private:
     [[nodiscard]] bool InitInstance();
     [[nodiscard]] bool SelectPhysicalDevice();
     [[nodiscard]] bool SelectSurfaceFormats(vk::SurfaceKHR Surface);
-    [[nodiscard]] bool InitDevice();
+    [[nodiscard]] bool InitDevice(const eastl::vector<vk::DeviceQueueCreateInfo>& QueueCreateInfos);
     [[nodiscard]] bool InitAllocator(const eastl::vector<const char*>& EnabledExtensionNames);
     [[nodiscard]] bool InitPipelineCache();
 
@@ -103,10 +92,6 @@ private:
 
     bool HandleFramebufferResized(const OS::WindowFramebufferResizeEvent& Event);
     bool HandleWindowClosed(const OS::WindowCloseEvent& Event);
-
-    bool FindPresentQueueFamily(vk::SurfaceKHR Surface, u32& OutPresentFamily) const;
-    eastl::vector<QueueData> CreateQueueInfos(eastl::vector<vk::DeviceQueueCreateInfo>& OutQueueInfos) const;
-    [[nodiscard]] bool IsTransferQueueConcurrent() const;
 
     [[nodiscard]] eastl::vector<u8> LoadPipelineCacheData() const;
 };

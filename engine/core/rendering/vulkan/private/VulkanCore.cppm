@@ -26,14 +26,14 @@ VulkanCore::~VulkanCore()
     Teardown();
 }
 
-RenderError VulkanCore::Initialize(Event::GlobalEventBus* EventHandler, OS::Window* MainWindow, FileSystem::IFileProvider* InFileProvider)
+RenderError VulkanCore::Initialize(const RenderCoreCreateParams& Params)
 {
-    CRVM_ASSERT(EventHandler);
-    CRVM_ASSERT(MainWindow);
-    CRVM_ASSERT(InFileProvider);
+    CRVM_ASSERT(Params.EventHandler);
+    CRVM_ASSERT(Params.MainWindow);
+    CRVM_ASSERT(Params.FileProvider);
 
-    EventBus = EventHandler;
-    FileProvider = InFileProvider;
+    EventBus = Params.EventHandler;
+    FileProvider = Params.FileProvider;
 
     if (!InitInstance())
     {
@@ -47,37 +47,47 @@ RenderError VulkanCore::Initialize(Event::GlobalEventBus* EventHandler, OS::Wind
         return RenderError::InitializationFailed;
     }
 
-    vk::SurfaceKHR MainSurface = Util::CreateWindowSurface(Instance, MainWindow);
+    vk::SurfaceKHR MainSurface = Util::CreateWindowSurface(Instance, Params.MainWindow);
     if (!SelectSurfaceFormats(MainSurface))
     {
         Instance.destroySurfaceKHR(MainSurface);
         Teardown();
         return RenderError::InitializationFailed;
     }
-    bool PresentFound = FindPresentQueueFamily(MainSurface, PresentQueueFamily);
-    if (!PresentFound)
+
+    eastl::vector<vk::DeviceQueueCreateInfo> queueCreateInfos;
+    auto queueManagerRes = QueueManager::Create(PhysicalDevice, MainSurface, queueCreateInfos);
+    if (!queueManagerRes.has_value())
     {
         Instance.destroySurfaceKHR(MainSurface);
         Teardown();
-        return RenderError::InitializationFailed;
+        return queueManagerRes.error();
     }
+    QueueManager = eastl::move(queueManagerRes.value());
 
-    auto& scElement = Swapchains.emplace_back_unsorted(MainWindow->GetHandle(), VulkanSwapchain::CreateUninitializedSwapchain(MainSurface));
+    auto& scElement = Swapchains.emplace_back_unsorted(Params.MainWindow->GetHandle(),
+                                                       VulkanSwapchain::CreateUninitializedSwapchain(this, MainSurface));
 
-    if (!InitDevice())
+    if (!InitDevice(queueCreateInfos))
     {
         Teardown();
         return RenderError::InitializationFailed;
     }
 
-    ShaderCache = eastl::make_unique<VulkanShaderCache>(Device, FileProvider);
+    auto shaderCacheResult = VulkanShaderCache::Create(Device, FileProvider, Params.ShaderIncludePaths);
+    if (!shaderCacheResult.has_value())
+    {
+        Teardown();
+        return shaderCacheResult.error();
+    }
+    ShaderCache = eastl::make_unique<VulkanShaderCache>(eastl::move(shaderCacheResult.value()));
 
     bool swapchainInitialized = scElement.second.Initialize(VulkanSwapchainCreateParams{
         .Instance = Instance,
         .Core = this,
-        .Window = MainWindow,
-        .GraphicsQueue = GraphicsQueue.FamilyIndex,
-        .PresentQueue = PresentQueueFamily
+        .Window = Params.MainWindow,
+        .GraphicsQueue = QueueManager.GetFamily(QueueRole::Graphics),
+        .PresentQueue = QueueManager.GetFamily(QueueRole::Present)
     });
 
     if (!swapchainInitialized)
@@ -112,8 +122,8 @@ RenderError VulkanCore::InitializeWindow(OS::Window* Window)
         .Instance = Instance,
         .Core = this,
         .Window = Window,
-        .GraphicsQueue = GraphicsQueue.FamilyIndex,
-        .PresentQueue = PresentQueueFamily
+        .GraphicsQueue = QueueManager.GetFamily(QueueRole::Graphics),
+        .PresentQueue = QueueManager.GetFamily(QueueRole::Present)
     };
 
     Swapchains.emplace_back_unsorted(Window->GetHandle(), VulkanSwapchain::CreateInitializedSwapchain(params));
@@ -132,10 +142,10 @@ RenderError VulkanCore::BeginFrame(OS::WindowHandle Window)
 
     VulkanSwapchain& swapchain = it->second;
 
-    if (swapchain.IsMinimized()) return RenderError::WindowMinimized;
-
     vk::Result res = swapchain.WaitForFence();
     CRVM_ASSERT(res == vk::Result::eSuccess);
+
+    if (swapchain.IsMinimized()) return RenderError::WindowMinimized;
 
     if (swapchain.IsOutOfDate())
     {
@@ -196,7 +206,7 @@ RenderError VulkanCore::EndFrame(OS::WindowHandle Window)
 
     VulkanSwapchain& swapchain = it->second;
 
-    vk::Result res = swapchain.CompleteFrame(GraphicsQueue.Queue);
+    vk::Result res = swapchain.CompleteFrame(QueueManager.Get(QueueRole::Graphics), QueueManager.Get(QueueRole::Present));
     CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, RenderError::InternalError, VulkanLogger, kError, "EndFrame failed.");
     return RenderError::Success;
 }
@@ -241,7 +251,7 @@ ResultValue<ImageHandle> VulkanCore::ImageCreate(Size3D Size, Format Format, Ima
     params.Usage = Util::ToVulkanType(Usage);
     params.Extent = Util::ToVulkanType(Size);
 
-    eastl::array<u32, 2> queueFamilies = {GraphicsQueue.FamilyIndex, TransferQueue.FamilyIndex};
+    eastl::array<u32, 2> queueFamilies = {QueueManager.GetFamily(QueueRole::Graphics), QueueManager.GetFamily(QueueRole::Transfer)};
     params.QueueFamilies = Usage & ImageUsageFlagBits::TransferMask
                                ? queueFamilies
                                : eastl::span<u32>{queueFamilies.data(), 1};
@@ -267,6 +277,8 @@ RenderError VulkanCore::ImageFillFromMemory(const ImageHandle Image, void* Data,
             CRVM_LOG(VulkanLogger, kWarning, "Filling an image with format mismatch.");
         u8* dataBegin = reinterpret_cast<u8*>(Data);
         vk::Result res = image.CopyFromMemory(ByteView{dataBegin, dataBegin + Size}, Offset);
+        if (res != vk::Result::eSuccess) return RenderError::InternalError;
+        return RenderError::Success;
     }
     return RenderError::ResourceNotFound;
 }
@@ -303,6 +315,7 @@ bool VulkanCore::InitInstance()
 
     constexpr const char* instanceExtensions[] = {
         "VK_KHR_surface",
+        "VK_KHR_get_surface_capabilities2",
 #ifdef CORVORIUM_WINDOWS
         "VK_KHR_win32_surface",
 #else
@@ -310,15 +323,10 @@ bool VulkanCore::InitInstance()
 #endif
 #ifdef CORVORIUM_DEBUG
         "VK_EXT_debug_utils",
-        "VK_KHR_get_surface_capabilities2"
 #endif
     };
 
-#ifndef CORVORIUM_DEBUG
-    constexpr u32 instanceExtCount = 3;
-#else
-    constexpr u32 instanceExtCount = 4;
-#endif
+    constexpr u32 instanceExtCount = sizeof(instanceExtensions) / sizeof(instanceExtensions[0]);
 
 
 #ifdef CORVORIUM_DEBUG
@@ -405,6 +413,8 @@ bool VulkanCore::SelectPhysicalDevice()
         i++;
     }
 
+    if (!chosenDevice) return false;
+
     PhysicalDevice = chosenDevice;
     return true;
 }
@@ -457,7 +467,7 @@ bool VulkanCore::SelectSurfaceFormats(vk::SurfaceKHR Surface)
 
     SurfaceInfo.PresentMode = SelectOptimalPresentMode(surfacePresentModes);
 
-    static constexpr eastl::array<vk::Format, 3> kDepthFormats{
+    static constexpr eastl::array<vk::Format, 2> kDepthFormats{
         vk::Format::eD32SfloatS8Uint,
         vk::Format::eD24UnormS8Uint
     };
@@ -476,17 +486,11 @@ bool VulkanCore::SelectSurfaceFormats(vk::SurfaceKHR Surface)
     return true;
 }
 
-bool VulkanCore::InitDevice()
+bool VulkanCore::InitDevice(const eastl::vector<vk::DeviceQueueCreateInfo>& QueueCreateInfos)
 {
-    eastl::vector<vk::DeviceQueueCreateInfo> queueCreateInfos;
-    auto queueInfos = CreateQueueInfos(queueCreateInfos);
-    CRVM_LOG_RETURN_IF(queueCreateInfos.size() != 2, false, VulkanLogger, kError, "Failed to query for queue data.");
-    GraphicsQueue = queueInfos[0];
-    TransferQueue = queueInfos[1];
-
     vk::DeviceCreateInfo info;
-    info.queueCreateInfoCount = static_cast<u32>(queueCreateInfos.size());
-    info.pQueueCreateInfos = queueCreateInfos.data();
+    info.queueCreateInfoCount = static_cast<u32>(QueueCreateInfos.size());
+    info.pQueueCreateInfos = QueueCreateInfos.data();
 
     // Extensions
 
@@ -541,26 +545,21 @@ bool VulkanCore::InitDevice()
     vk::PhysicalDeviceVulkan12Features features12;
     vk::PhysicalDeviceVulkan13Features features13;
     vk::PhysicalDeviceVulkan14Features features14;
-    vk::PhysicalDeviceDynamicRenderingFeatures drFeatures;
     coreFeatures.pNext = &features11;
     features11.pNext = &features12;
     features12.pNext = &features13;
     features13.pNext = &features14;
-    features14.pNext = &drFeatures;
 
     PhysicalDevice.getFeatures2(&coreFeatures);
     vk::PhysicalDeviceFeatures enabledCoreFeatures;
 
     vk::PhysicalDeviceVulkan11Features enabledFeatures11;
     vk::PhysicalDeviceVulkan12Features enabledFeatures12;
-    enabledFeatures11.pNext = enabledFeatures12;
+    enabledFeatures11.pNext = &enabledFeatures12;
     vk::PhysicalDeviceVulkan13Features enabledFeatures13;
     enabledFeatures12.pNext = &enabledFeatures13;
     vk::PhysicalDeviceVulkan14Features enabledFeatures14;
     enabledFeatures13.pNext = &enabledFeatures14;
-
-    vk::PhysicalDeviceDynamicRenderingFeatures enabledDynamicRenderingFeatures;
-    features14.pNext = &enabledDynamicRenderingFeatures;
 
     enabledCoreFeatures.samplerAnisotropy = coreFeatures.features.samplerAnisotropy;
     enabledCoreFeatures.fillModeNonSolid = coreFeatures.features.fillModeNonSolid;
@@ -582,8 +581,6 @@ bool VulkanCore::InitDevice()
     enabledFeatures14.pushDescriptor = features14.pushDescriptor;
     enabledFeatures14.dynamicRenderingLocalRead = features14.dynamicRenderingLocalRead;
 
-    enabledDynamicRenderingFeatures.dynamicRendering = drFeatures.dynamicRendering;
-
     info.pEnabledFeatures = &enabledCoreFeatures;
     info.pNext = &enabledFeatures11;
 
@@ -599,8 +596,7 @@ bool VulkanCore::InitDevice()
     }
     VulkanDispatch.init(Device);
 
-    Device.getQueue(queueInfos[0].FamilyIndex, queueInfos[0].QueueIndex, &GraphicsQueue.Queue);
-    Device.getQueue(queueInfos[1].FamilyIndex, queueInfos[1].QueueIndex, &TransferQueue.Queue);
+    QueueManager.BindQueues(Device);
 
     // Allocator - init here for access to enabled extensions
     return InitAllocator(extensions);
@@ -671,23 +667,25 @@ bool VulkanCore::InitPipelineCache()
 
 void VulkanCore::Teardown()
 {
-    const vk::Result res = Device.waitIdle();
-    CRVM_ASSERT(res == vk::Result::eSuccess);
-
-    Pipelines.clear();
-    ShaderCache.reset();
-    Swapchains.clear();
-
-    if (Allocator)
-    {
-        vmaDestroyAllocator(Allocator);
-    }
-
     if (Device)
     {
+        const vk::Result res = Device.waitIdle();
+        CRVM_ASSERT(res == vk::Result::eSuccess);
+
+        Pipelines.clear();
+        ShaderCache.reset();
+        Swapchains.clear();
+
+        if (Allocator)
+        {
+            vmaDestroyAllocator(Allocator);
+            Allocator = nullptr;
+        }
+
         Device.destroy();
         Device = nullptr;
     }
+
     PhysicalDevice = nullptr;
     if (DebugMessenger)
     {
@@ -697,6 +695,7 @@ void VulkanCore::Teardown()
     if (Instance)
     {
         Instance.destroy();
+        Instance = nullptr;
     }
 }
 
@@ -718,100 +717,6 @@ bool VulkanCore::HandleWindowClosed(const OS::WindowCloseEvent& Event)
         Swapchains.erase(Event.Window);
     }
     return true;
-}
-
-bool VulkanCore::FindPresentQueueFamily(vk::SurfaceKHR Surface, u32& OutPresentFamily) const
-{
-    u32 nQueueFamilies = 0;
-    PhysicalDevice.getQueueFamilyProperties2(&nQueueFamilies, nullptr);
-
-    for (u32 i = 0; i < nQueueFamilies; ++i)
-    {
-        auto result = PhysicalDevice.getSurfaceSupportKHR(i, Surface);
-        if (!result.has_value()) continue;
-        OutPresentFamily = i;
-        return true;
-    }
-    return false;
-}
-
-eastl::vector<VulkanCore::QueueData> VulkanCore::CreateQueueInfos(eastl::vector<vk::DeviceQueueCreateInfo>& OutQueueInfos) const
-{
-    u32 nQueueFamilies = 0;
-    PhysicalDevice.getQueueFamilyProperties2(&nQueueFamilies, nullptr);
-    eastl::vector<vk::QueueFamilyProperties2> props{nQueueFamilies, vk::QueueFamilyProperties2{}};
-    PhysicalDevice.getQueueFamilyProperties2(&nQueueFamilies, props.data());
-
-    bool graphicsFound = false;
-    u32 graphicsFamilyIndex = 0;
-
-    bool transferFound = false;
-    u32 transferFamilyIndex = 0;
-    bool transferUnique = false;
-
-    for (u32 i = 0; const auto& [_1, _2, prop]: props)
-    {
-        if (!graphicsFound && prop.queueFlags & vk::QueueFlagBits::eGraphics)
-        {
-            graphicsFound = true;
-            graphicsFamilyIndex = i;
-            if (!transferUnique && prop.queueFlags & vk::QueueFlagBits::eTransfer)
-            {
-                transferFound = true;
-                transferFamilyIndex = i;
-            }
-        }
-        else if (!transferUnique && prop.queueFlags & vk::QueueFlagBits::eTransfer)
-        {
-            transferUnique = true;
-            transferFound = true;
-            transferFamilyIndex = i;
-        }
-        ++i;
-        if (graphicsFound && transferUnique) break;
-    }
-
-    if (!graphicsFound || !transferFound)
-    {
-        return {};
-    }
-
-    static constexpr eastl::array<f32, 2> priorities = {1.f, 1.f};
-
-    vk::DeviceQueueCreateInfo& graphicsCreateInfo = OutQueueInfos.emplace_back();
-    graphicsCreateInfo.pQueuePriorities = priorities.data();
-    graphicsCreateInfo.queueFamilyIndex = graphicsFamilyIndex;
-    graphicsCreateInfo.queueCount = 1;
-
-    if (!transferUnique)
-    {
-        graphicsCreateInfo.queueCount += 1;
-    }
-    else
-    {
-        vk::DeviceQueueCreateInfo& transferCreateInfo = OutQueueInfos.emplace_back();
-        transferCreateInfo.pQueuePriorities = priorities.data();
-        transferCreateInfo.queueFamilyIndex = transferFamilyIndex;
-        transferCreateInfo.queueCount = 1;
-    }
-
-    return {
-        QueueData{
-            .FamilyIndex = graphicsFamilyIndex,
-            .QueueIndex = 0,
-            .Flags = vk::QueueFlagBits::eGraphics
-        },
-        QueueData{
-            .FamilyIndex = transferFamilyIndex,
-            .QueueIndex = (transferUnique ? 0u : 1u),
-            .Flags = vk::QueueFlagBits::eTransfer
-        }
-    };
-}
-
-bool VulkanCore::IsTransferQueueConcurrent() const
-{
-    return GraphicsQueue.FamilyIndex != TransferQueue.FamilyIndex;
 }
 
 eastl::vector<u8> VulkanCore::LoadPipelineCacheData() const

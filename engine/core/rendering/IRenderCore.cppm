@@ -18,6 +18,13 @@ export enum class RenderingAPI : u8 {
     DX12
 };
 
+export struct RenderCoreCreateParams {
+    Event::GlobalEventBus* EventHandler;
+    OS::Window* MainWindow;
+    FileSystem::IFileProvider* FileProvider;
+    eastl::vector<eastl::string> ShaderIncludePaths;
+};
+
 export class IRenderCore {
 public:
     virtual ~IRenderCore() = default;
@@ -26,19 +33,15 @@ public:
 
     [[nodiscard]] virtual RenderError InitializeWindow(OS::Window* Window) = 0;
 
-    [[nodiscard]] virtual RenderError Initialize(Event::GlobalEventBus* EventHandler,
-                                                 OS::Window* MainWindow,
-                                                 FileSystem::IFileProvider* FileProvider) = 0;
+    [[nodiscard]] virtual RenderError Initialize(const RenderCoreCreateParams& Params) = 0;
     [[nodiscard]] virtual bool IsInitialized() const = 0;
 
     // Rendering
-
     [[nodiscard]] virtual RenderError BeginFrame(OS::WindowHandle Window) = 0;
     [[nodiscard]] virtual ResultValue<CommandBuffer> AllocateCommandBuffer(OS::WindowHandle Window, i32 Priority) = 0;
     [[nodiscard]] virtual RenderError EndFrame(OS::WindowHandle Window) = 0;
 
     // Shaders
-
     [[nodiscard]] virtual ResultValue<ShaderHandle> ShaderCreate(const eastl::string& Name) = 0;
 
     // Pipelines

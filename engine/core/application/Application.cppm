@@ -50,6 +50,11 @@ Application::Application(eastl::string&& AppName)
     , Rendering{Rendering::IRenderCore::CreateRenderCore(Rendering::RenderingAPI::Vulkan)}
     , FileSystem{eastl::make_unique<VFS::VirtualFileSystem>()}
 {
+    eastl::string physicalPath = (std::filesystem::current_path()
+                              / std::filesystem::path("resources")
+                              / std::filesystem::path("shaders")).string().c_str();
+    FileSystem->Mount(physicalPath, "shaders");
+
     auto* windowManager = OSSubsys->GetWindowManager();
     MainWindowHandle = windowManager->NewWindow(1600, 900, Name.c_str());
     if (MainWindowHandle == OS::WindowHandle::kInvalidHandle)
@@ -58,7 +63,13 @@ Application::Application(eastl::string&& AppName)
         return;
     }
 
-    if (Rendering->Initialize(EventBus.get(), windowManager->GetWindow(MainWindowHandle), FileSystem.get()) != Rendering::RenderError::Success)
+    Rendering::RenderCoreCreateParams params{};
+    params.EventHandler = EventBus.get();
+    params.MainWindow = windowManager->GetWindow(MainWindowHandle);
+    params.FileProvider = FileSystem.get();
+
+    params.ShaderIncludePaths.emplace_back("shaders://");
+    if (Rendering->Initialize(params) != Rendering::RenderError::Success)
     {
         return;
     }
