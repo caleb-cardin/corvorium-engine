@@ -90,9 +90,7 @@ void Application::Run()
                                   / std::filesystem::path("shaders")).string().c_str();
     FileSystem->Mount(physicalPath, "shaders");
 
-    Rendering->InitializeShaderCompiler({"shaders://include"});
-
-    Rendering::ResultValue<Rendering::ShaderHandle> shaderRes = Rendering->ShaderCreate("shaders://Test2.slang");
+    Rendering::ResultValue<Rendering::ShaderHandle> shaderRes = Rendering->ShaderCreate("shaders://Test.slang");
     if (!shaderRes.has_value()) return;
 
     Rendering::GraphicsPipelineCreateParams graphicsParams{};
@@ -103,9 +101,6 @@ void Application::Run()
 
     Rendering::ResultValue<Rendering::PipelineHandle> pipelineRes = Rendering->PipelineCreate(graphicsParams);
     if (!pipelineRes.has_value()) return;
-
-    Shader::TestStruct ts{};
-    // TODO Fill this struct
 
     while (!OSSubsys->GetWindowManager()->IsWindowClosed(MainWindowHandle))
     {

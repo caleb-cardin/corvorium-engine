@@ -11,12 +11,25 @@ import vulkan;
 import :RenderCore;
 import :VulkanSwapchain;
 import :VulkanPipeline;
-import :VulkanShaderCache;
 import :VulkanQueue;
+import :VulkanResourceManager;
+import :VulkanShaderCache;
 
 namespace Corvorium::Rendering::Vulkan {
+struct VulkanConfig {
+    struct BindlessLimits {
+        static constexpr u32 kSampledImageMax{65536};
+        u32 SampledImageCount{};
+        static constexpr u32 kStorageImageMax{8192};
+        u32 StorageImageCount{};
+        static constexpr u32 kSamplerMax{2048};
+        u32 SamplerCount{};
+    } Bindless{};
+};
+
 class VulkanCore final : public IRenderCore {
 public:
+
     VulkanCore() = default;
 
     // ==================================================================
@@ -35,7 +48,6 @@ public:
     [[nodiscard]] ResultValue<CommandBuffer> AllocateCommandBuffer(OS::WindowHandle Window, i32 Priority) override;
     [[nodiscard]] RenderError EndFrame(OS::WindowHandle Window) override;
 
-    [[nodiscard]] RenderError InitializeShaderCompiler(const eastl::vector<eastl::string>& IncludePaths) override;
     [[nodiscard]] ResultValue<ShaderHandle> ShaderCreate(const eastl::string& Name) override;
 
     [[nodiscard]] ResultValue<PipelineHandle> PipelineCreate(const GraphicsPipelineCreateParams& Params) override;
@@ -53,6 +65,7 @@ public:
     [[nodiscard]] vk::PhysicalDevice GetPhysicalDevice() const { return PhysicalDevice; }
     [[nodiscard]] vk::Device GetDevice() const { return Device; }
     [[nodiscard]] VmaAllocator GetAllocator() const { return Allocator; }
+    [[nodiscard]] const VulkanConfig& GetConfig() const {return Config;}
 
     [[nodiscard]] const Util::SurfaceInfo& GetSurfaceInfo() const { return SurfaceInfo; };
 
@@ -71,10 +84,14 @@ private:
 
     VmaAllocator Allocator{nullptr};
 
+    VulkanConfig Config{};
+
     vk::PipelineCache PipelineCache{nullptr};
 
     Util::SurfaceInfo SurfaceInfo{};
     eastl::vector_map<OS::WindowHandle, VulkanSwapchain> Swapchains{};
+
+    BindlessResources BindlessRes{};
 
     eastl::unique_ptr<VulkanShaderCache> ShaderCache{};
 
@@ -84,8 +101,9 @@ private:
 
     [[nodiscard]] bool InitInstance();
     [[nodiscard]] bool SelectPhysicalDevice();
+    [[nodiscard]] void InitConfig();
     [[nodiscard]] bool SelectSurfaceFormats(vk::SurfaceKHR Surface);
-    [[nodiscard]] bool InitDevice(const eastl::vector<vk::DeviceQueueCreateInfo>& QueueCreateInfos);
+    [[nodiscard]] RenderError InitDevice(const eastl::vector<vk::DeviceQueueCreateInfo>& QueueCreateInfos);
     [[nodiscard]] bool InitAllocator(const eastl::vector<const char*>& EnabledExtensionNames);
     [[nodiscard]] bool InitPipelineCache();
 

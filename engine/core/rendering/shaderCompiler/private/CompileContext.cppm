@@ -4,11 +4,13 @@ module;
 #include "shaders/shared/Bindless.slangh"
 #include "common/Assert.hpp"
 #include "common/Logging.hpp"
-#include "EASTL/array.h"
+
+#include "shaders/shared/Bindless.slangh"
 
 #include "slang/slang.h"
 #include "slang/slang-com-ptr.h"
 
+#include "EASTL/array.h"
 #include "EASTL/optional.h"
 #include "EASTL/set.h"
 #include "EASTL/sort.h"
@@ -20,7 +22,6 @@ import :ShaderProgram;
 import Flags;
 
 namespace Corvorium::ShaderCompiler {
-
 // TODO bindless refactor
 
 ResultValue<ShaderProgram> CompileContext::Compile(const eastl::string& File) const
@@ -95,20 +96,8 @@ ResultValue<ShaderProgram> CompileContext::Compile(const eastl::string& File) co
     return shader;
 }
 
-static void ProcessPushConstantReflection(ShaderReflection& Reflection,
-                                          eastl::string_hash_map<Rendering::ShaderPushConstantEntry*>& PushVariables,
-                                          slang::VariableLayoutReflection* VariableLayout)
-{
-    Rendering::ShaderPushConstantEntry& pushConstantEntry = Reflection.PushConstants.emplace_back();
-    pushConstantEntry.Name = VariableLayout->getName();
-    pushConstantEntry.Offset = static_cast<u32>(VariableLayout->getOffset());
-    slang::TypeLayoutReflection* typeLayout = VariableLayout->getTypeLayout();
-    pushConstantEntry.Size = static_cast<u32>(typeLayout->getSize(slang::ParameterCategory::PushConstantBuffer));
-    PushVariables.insert(VariableLayout->getName(), &pushConstantEntry);
-}
-
-
-ResultValue<BindlessShaderReflection> CompileContext::BindlessReflect(Slang::ComPtr<slang::IComponentType>& LinkedProgram, const eastl::string& File) const
+ResultValue<BindlessShaderReflection> CompileContext::BindlessReflect(Slang::ComPtr<slang::IComponentType>& LinkedProgram,
+                                                                      const eastl::string& File) const
 {
     Slang::ComPtr<slang::IBlob> diagnostics{};
     slang::ProgramLayout* programLayout = LinkedProgram->getLayout(0, diagnostics.writeRef());
@@ -119,7 +108,6 @@ ResultValue<BindlessShaderReflection> CompileContext::BindlessReflect(Slang::Com
                        "Failed to get shader layout: {}",
                        reinterpret_cast<const char*>(diagnostics->getBufferPointer()));
 
-
     BindlessShaderReflection reflect{};
 
     reflect.Type = GetShaderPipeline(programLayout);
@@ -129,35 +117,94 @@ ResultValue<BindlessShaderReflection> CompileContext::BindlessReflect(Slang::Com
     {
         slang::VariableLayoutReflection* varLayout = programLayout->getParameterByIndex(i);
         slang::TypeLayoutReflection* typeLayout = varLayout->getTypeLayout();
-        const ShaderResourceType bindingType = FromSlangType(typeLayout->getBindingRangeType(0));
-        const char* name = varLayout->getName();
-        if (bindingType == ShaderResourceType::PushConstant)
+        eastl::string name = varLayout->getName();
+
+
+        slang::ParameterCategory paramCategory = typeLayout->getParameterCategory();
+        slang::TypeLayoutReflection* elemTypeLayout = typeLayout->getElementTypeLayout();
+        switch (paramCategory)
         {
-            slang::TypeLayoutReflection* elementLayout = typeLayout->getElementTypeLayout();
-            auto& pc = reflect.PushConstants.emplace_back();
-            pc.Name = name;
-            pc.Offset = static_cast<u32>(varLayout->getOffset());
-            pc.Size = static_cast<u32>(elementLayout->getSize());
-            pc.Stage = ShaderStageFlagBits::Vertex; // TEMP
+        case slang::ParameterCategory::DescriptorTableSlot:
+        {
+            u32 set = static_cast<u32>(varLayout->getOffset(slang::ParameterCategory::DescriptorTableSlot));
+            u32 binding = static_cast<u32>(varLayout->getBindingSpace(slang::ParameterCategory::DescriptorTableSlot));
+            CRVM_LOG_CONTINUE_IF(typeLayout->getKind() != slang::TypeReflection::Kind::Array,
+                                 ShaderCompilerLogger,
+                                 kError,
+                                 "Unexpected bindless global is not an array: {}",
+                                 name);
+
+
+            CRVM_LOG_CONTINUE_IF(typeLayout->getElementCount() != SLANG_UNBOUNDED_SIZE,
+                                 ShaderCompilerLogger,
+                                 kError,
+                                 "Unexpected bindless global array is not unbounded: {}",
+                                 name);
+
+
+            Shader::BindlessResourceAccess access{};
+            Shader::BindlessResourceType type{};
+            switch (elemTypeLayout->getKind())
+            {
+            case slang::TypeReflection::Kind::Resource:
+            {
+                if (const SlangResourceAccess slangAccess = elemTypeLayout->getResourceAccess(); slangAccess == SLANG_RESOURCE_ACCESS_READ)
+                {
+                    access = Shader::BindlessResourceAccess::Read;
+                }
+                else if (slangAccess == SLANG_RESOURCE_ACCESS_READ_WRITE)
+                {
+                    access = Shader::BindlessResourceAccess::ReadWrite;
+                }
+                else
+                {
+                    CRVM_LOG(ShaderCompilerLogger, kError, "Unexpected bindless global array has unexpected access: {}", name);
+                    continue;
+                }
+
+                u32 checkShape = elemTypeLayout->getResourceShape() & SLANG_RESOURCE_BASE_SHAPE_MASK;
+                if (checkShape == SLANG_TEXTURE_2D) type = Shader::BindlessResourceType::Texture2D;
+                else if (checkShape == SLANG_TEXTURE_3D) type = Shader::BindlessResourceType::Texture3D;
+                else if (checkShape == SLANG_TEXTURE_CUBE) type = Shader::BindlessResourceType::TextureCube;
+                break;
+            }
+            case slang::TypeReflection::Kind::SamplerState:
+            {
+                access = Shader::BindlessResourceAccess::None;
+                type = Shader::BindlessResourceType::Sampler;
+                break;
+            }
+            default:
+            {
+                CRVM_LOG(ShaderCompilerLogger, kError, "Unexpected bindless global array has unexpected element type: {}", name);
+                return ResultError(ShaderCompilerError::ShaderReflectionFailure);
+            }
+            }
+
+            const Shader::BindlessDesc* it = eastl::find_if(
+                Shader::kBindlessArray.begin(),
+                Shader::kBindlessArray.end(),
+                [&](const Shader::BindlessDesc& Desc) {
+                    return Desc.Name == name;
+                });
+            CRVM_LOG_RETURN_IF(it == Shader::kBindlessArray.end(), ResultError(ShaderCompilerError::ShaderReflectionFailure), ShaderCompilerLogger, kError, "Unexpected bindless global array: {}", name);
+
+            if (it->Set != set || it->Binding != binding || it->Type != type || it->Access != access)
+            {
+                CRVM_LOG(ShaderCompilerLogger, kError, "Expected bindless global array properties did not match: {}", name);
+                return ResultError(ShaderCompilerError::ShaderReflectionFailure);
+            }
         }
-        else
+        case slang::ParameterCategory::PushConstantBuffer:
         {
-            // TODO check all expected bindless arrays
-            // add global bindless descriptor to all shaders
-            // figure out the push constant stuff.
-            const char* name = varLayout->getName();
-            const u32 set = static_cast<u32>(varLayout->getBindingSpace(varLayout->getCategory()));
-            if (set == 0) // bindless global set
-            {
-                const u32 binding = varLayout->getBindingIndex();
-                if (binding == 0 && (bindingType != ShaderResourceType::Texture || std::strcmp(name, BINDLESS_TEXTURE_ARRAY_NAME) != 0))
-                    return ResultError(ShaderCompilerError::ShaderReflectionFailure);
-                else if (binding == 1 && (bindingType != ShaderResourceType::Sampler || std::strcmp(name, BINDLESS_SAMPLER_ARRAY_NAME) != 0))
-                    return ResultError(ShaderCompilerError::ShaderReflectionFailure);
-            }
-            else
-            {
-            }
+            auto offset = static_cast<u32>(varLayout->getOffset());
+            CRVM_LOG_IF(offset != 0, ShaderCompilerLogger, kError, "Unexpected push constant '{}' with offset={}", name, offset);
+            auto size = static_cast<u32>(elemTypeLayout->getSize(slang::ParameterCategory::PushConstantBuffer));
+            CRVM_LOG_IF(size != sizeof(Shader::PushData), ShaderCompilerLogger, kError, "Unexpected push constant '{}' with size={}", name, offset);
+
+            break;
+        }
+        default: break;
         }
     }
 
@@ -166,7 +213,6 @@ ResultValue<BindlessShaderReflection> CompileContext::BindlessReflect(Slang::Com
     {
         BindlessShaderReflection::EntryPoint& newEntryPoint = reflect.EntryPoints.emplace_back();
         slang::EntryPointReflection* entryPoint = programLayout->getEntryPointByIndex(i);
-        u32 entryParameterCount = entryPoint->getParameterCount();
         newEntryPoint.Name = entryPoint->getName();
         newEntryPoint.Stage = FromSlangType(entryPoint->getStage());
     }

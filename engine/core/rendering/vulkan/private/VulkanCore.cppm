@@ -68,11 +68,19 @@ RenderError VulkanCore::Initialize(const RenderCoreCreateParams& Params)
     auto& scElement = Swapchains.emplace_back_unsorted(Params.MainWindow->GetHandle(),
                                                        VulkanSwapchain::CreateUninitializedSwapchain(this, MainSurface));
 
-    if (!InitDevice(queueCreateInfos))
+    if (auto deviceRes = InitDevice(queueCreateInfos); deviceRes != RenderError::Success)
     {
         Teardown();
-        return RenderError::InitializationFailed;
+        return deviceRes;
     }
+
+    auto bindlessResult = VulkanResourceManager::CreateBindlessResources(Device, Config);
+    if (!bindlessResult.has_value())
+    {
+        Teardown();
+        return bindlessResult.error();
+    }
+    BindlessRes = bindlessResult.value();
 
     auto shaderCacheResult = VulkanShaderCache::Create(Device, FileProvider, Params.ShaderIncludePaths);
     if (!shaderCacheResult.has_value())
@@ -227,9 +235,10 @@ ResultValue<PipelineHandle> VulkanCore::PipelineCreate(const GraphicsPipelineCre
     internalParams.Core = this;
     internalParams.ShaderCache = ShaderCache.get();
     internalParams.PipelineCache = {nullptr};
+    internalParams.Layout = BindlessRes.PipelineLayout;
     internalParams.External = Params;
 
-    ResultValue<VulkanPipeline> pipelineRes = VulkanPipeline::Create(internalParams);
+    ResultValue<VulkanPipeline> pipelineRes = VulkanPipeline::CreateGraphics(internalParams);
     CRVM_LOG_RETURN_IF(!pipelineRes.has_value(), ResultError(RenderError::InternalError), VulkanLogger, kError, "Pipeline creation failed.");
 
     auto [it, success] = Pipelines.try_emplace(pipelineRes.value().GetHandle(), eastl::move(pipelineRes.value()));
@@ -416,7 +425,37 @@ bool VulkanCore::SelectPhysicalDevice()
     if (!chosenDevice) return false;
 
     PhysicalDevice = chosenDevice;
+
+    InitConfig();
+
     return true;
+}
+
+void VulkanCore::InitConfig()
+{
+    vk::PhysicalDeviceVulkan12Properties props{};
+    vk::PhysicalDeviceProperties2 deviceProperties2{};
+    deviceProperties2.pNext = &props;
+    PhysicalDevice.getProperties2(&deviceProperties2);
+
+    u32 sampledImageCap = eastl::min(props.maxPerStageDescriptorUpdateAfterBindSampledImages, props.maxDescriptorSetUpdateAfterBindSampledImages);
+    u32 storageImageCap = eastl::min(props.maxPerStageDescriptorUpdateAfterBindStorageImages, props.maxDescriptorSetUpdateAfterBindStorageImages);
+    u32 samplerCap = eastl::min(props.maxPerStageDescriptorUpdateAfterBindSamplers, props.maxDescriptorSetUpdateAfterBindSamplers);
+
+
+    Config.Bindless.SampledImageCount = eastl::min(VulkanConfig::BindlessLimits::kSampledImageMax, sampledImageCap);
+    Config.Bindless.StorageImageCount = eastl::min(VulkanConfig::BindlessLimits::kStorageImageMax, storageImageCap);
+    Config.Bindless.SamplerCount = eastl::min(VulkanConfig::BindlessLimits::kSamplerMax, samplerCap);
+
+    const u32 maxResources = Config.Bindless.SampledImageCount + Config.Bindless.StorageImageCount + Config.Bindless.SamplerCount;
+    if (maxResources > props.maxPerStageUpdateAfterBindResources)
+    {
+        const f32 ratio = static_cast<f32>(props.maxPerStageUpdateAfterBindResources) / static_cast<f32>(maxResources);
+        Config.Bindless.SampledImageCount = static_cast<u32>(static_cast<f32>(Config.Bindless.SampledImageCount) * ratio);
+        Config.Bindless.StorageImageCount = static_cast<u32>(static_cast<f32>(Config.Bindless.StorageImageCount) * ratio);
+        Config.Bindless.SamplerCount = static_cast<u32>(static_cast<f32>(Config.Bindless.SamplerCount) * ratio);
+        CRVM_ASSERT(maxResources <= props.maxPerStageUpdateAfterBindResources);
+    }
 }
 
 static vk::SurfaceFormat2KHR SelectOptimalFormat(const eastl::vector<vk::SurfaceFormat2KHR>& Formats)
@@ -486,7 +525,16 @@ bool VulkanCore::SelectSurfaceFormats(vk::SurfaceKHR Surface)
     return true;
 }
 
-bool VulkanCore::InitDevice(const eastl::vector<vk::DeviceQueueCreateInfo>& QueueCreateInfos)
+#define ENABLE_FEATURE(_enabled, _query, _featureName) \
+do { \
+if (_query._featureName) { \
+    _enabled._featureName = true; \
+} else { \
+    CRVM_LOG(VulkanLogger, kError, "Required feature not available: {}", #_featureName); \
+    return RenderError::NotSupported; \
+}} while (0)
+
+RenderError VulkanCore::InitDevice(const eastl::vector<vk::DeviceQueueCreateInfo>& QueueCreateInfos)
 {
     vk::DeviceCreateInfo info;
     info.queueCreateInfoCount = static_cast<u32>(QueueCreateInfos.size());
@@ -511,10 +559,10 @@ bool VulkanCore::InitDevice(const eastl::vector<vk::DeviceQueueCreateInfo>& Queu
 
     u32 propertyCount = 0;
     vk::Result res = PhysicalDevice.enumerateDeviceExtensionProperties(nullptr, &propertyCount, nullptr);
-    CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, false, VulkanLogger, kError, "Failed to enumerate physical devices.");
+    CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, RenderError::InternalError, VulkanLogger, kError, "Failed to enumerate physical devices.");
     eastl::vector<vk::ExtensionProperties> properties(propertyCount, vk::ExtensionProperties{});
     res = PhysicalDevice.enumerateDeviceExtensionProperties(nullptr, &propertyCount, properties.data());
-    CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, false, VulkanLogger, kError, "Failed to enumerate physical devices.");
+    CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, RenderError::InternalError, VulkanLogger, kError, "Failed to enumerate physical devices.");
     // TODO check results
 
     auto checkOptExtName = [optDeviceExtNames](const eastl::vector<vk::ExtensionProperties>& available) -> eastl::vector<const char*> {
@@ -561,25 +609,33 @@ bool VulkanCore::InitDevice(const eastl::vector<vk::DeviceQueueCreateInfo>& Queu
     vk::PhysicalDeviceVulkan14Features enabledFeatures14;
     enabledFeatures13.pNext = &enabledFeatures14;
 
-    enabledCoreFeatures.samplerAnisotropy = coreFeatures.features.samplerAnisotropy;
-    enabledCoreFeatures.fillModeNonSolid = coreFeatures.features.fillModeNonSolid;
-    enabledCoreFeatures.geometryShader = coreFeatures.features.geometryShader;
-    enabledCoreFeatures.tessellationShader = coreFeatures.features.tessellationShader;
-    enabledCoreFeatures.dualSrcBlend = coreFeatures.features.dualSrcBlend;
+    ENABLE_FEATURE(enabledCoreFeatures, coreFeatures.features, samplerAnisotropy);
+    ENABLE_FEATURE(enabledCoreFeatures, coreFeatures.features, fillModeNonSolid);
+    ENABLE_FEATURE(enabledCoreFeatures, coreFeatures.features, shaderInt64);
+    ENABLE_FEATURE(enabledCoreFeatures, coreFeatures.features, shaderSampledImageArrayDynamicIndexing);
+    ENABLE_FEATURE(enabledCoreFeatures, coreFeatures.features, shaderStorageImageArrayDynamicIndexing);
+    ENABLE_FEATURE(enabledCoreFeatures, coreFeatures.features, shaderStorageImageReadWithoutFormat);
+    ENABLE_FEATURE(enabledCoreFeatures, coreFeatures.features, shaderStorageImageWriteWithoutFormat);
 
-    enabledFeatures11.shaderDrawParameters = features11.shaderDrawParameters;
+    ENABLE_FEATURE(enabledFeatures11, features11, shaderDrawParameters);
 
-    enabledFeatures12.descriptorIndexing = features12.descriptorIndexing;
-    enabledFeatures12.bufferDeviceAddress = features12.bufferDeviceAddress;
-    enabledFeatures12.timelineSemaphore = features12.timelineSemaphore;
+    ENABLE_FEATURE(enabledFeatures12, features12, descriptorIndexing);
+    ENABLE_FEATURE(enabledFeatures12, features12, bufferDeviceAddress);
+    ENABLE_FEATURE(enabledFeatures12, features12, timelineSemaphore);
+    ENABLE_FEATURE(enabledFeatures12, features12, descriptorBindingSampledImageUpdateAfterBind);
+    ENABLE_FEATURE(enabledFeatures12, features12, descriptorBindingStorageImageUpdateAfterBind);
+    ENABLE_FEATURE(enabledFeatures12, features12, descriptorBindingUpdateUnusedWhilePending);
+    ENABLE_FEATURE(enabledFeatures12, features12, descriptorBindingPartiallyBound);
+    ENABLE_FEATURE(enabledFeatures12, features12, runtimeDescriptorArray);
+    ENABLE_FEATURE(enabledFeatures12, features12, shaderSampledImageArrayNonUniformIndexing);
+    ENABLE_FEATURE(enabledFeatures12, features12, shaderStorageImageArrayNonUniformIndexing);
+    ENABLE_FEATURE(enabledFeatures12, features12, scalarBlockLayout);
 
-    enabledFeatures13.dynamicRendering = features13.dynamicRendering;
-    enabledFeatures13.synchronization2 = features13.synchronization2;
+    ENABLE_FEATURE(enabledFeatures13, features13, dynamicRendering);
+    ENABLE_FEATURE(enabledFeatures13, features13, synchronization2);
 
-    enabledFeatures14.maintenance5 = features14.maintenance5;
-    enabledFeatures14.maintenance6 = features14.maintenance6;
-    enabledFeatures14.pushDescriptor = features14.pushDescriptor;
-    enabledFeatures14.dynamicRenderingLocalRead = features14.dynamicRenderingLocalRead;
+    ENABLE_FEATURE(enabledFeatures14, features14, maintenance5);
+    ENABLE_FEATURE(enabledFeatures14, features14, maintenance6);
 
     info.pEnabledFeatures = &enabledCoreFeatures;
     info.pNext = &enabledFeatures11;
@@ -592,15 +648,17 @@ bool VulkanCore::InitDevice(const eastl::vector<vk::DeviceQueueCreateInfo>& Queu
     }
     else
     {
-        return false;
+        return RenderError::InitializationFailed;
     }
     VulkanDispatch.init(Device);
 
     QueueManager.BindQueues(Device);
 
-    // Allocator - init here for access to enabled extensions
-    return InitAllocator(extensions);
+    bool allocSuccess = InitAllocator(extensions);
+
+    return allocSuccess ? RenderError::Success : RenderError::InitializationFailed;
 }
+#undef ENABLE_FEATURE
 
 bool VulkanCore::InitAllocator(const eastl::vector<const char*>& EnabledExtensionNames)
 {
@@ -675,6 +733,9 @@ void VulkanCore::Teardown()
         Pipelines.clear();
         ShaderCache.reset();
         Swapchains.clear();
+
+        if (BindlessRes.DescriptorSetLayout) Device.destroyDescriptorSetLayout(BindlessRes.DescriptorSetLayout);
+        if (BindlessRes.PipelineLayout) Device.destroyPipelineLayout(BindlessRes.PipelineLayout);
 
         if (Allocator)
         {

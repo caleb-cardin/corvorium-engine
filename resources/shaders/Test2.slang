@@ -1,22 +1,32 @@
 // Copyright © 2026 Caleb Cardin. All rights reserved.
-#include "shaders/shared/Bindless.h"
+#include "shaders/shared/Bindless.slangh"
 
 #include "shaders/TestStruct.h"
 
-struct PC {TestStruct* pts;}
-SLANG_PUSH_CONSTANT ConstantBuffer<PC> gPC;
+struct VSOutput
+{
+    float4 pos   : SV_Position;
+    float4 color : COLOR0;
+};
 
 [shader("vertex")]
-float4 VertexMain(uint vid : SV_VertexID)
+VSOutput VertexMain(uint vid : SV_VertexID)
 {
-    TestStruct* ts = gPC->pts;
-    float4 color = BINDLESS_TEXTURE_ARRAY[NonUniformResourceIndex(ts->texture1)]
-                   .Sample(BINDLESS_SAMPLER_ARRAY[NonUniformResourceIndex(ts->sampler1)], ts->pVertices[vid].uv);
-    return color;
+    TestStruct* ts = (TestStruct*)pc->pDraw;
+    float4 color = gTextures2D[NonUniformResourceIndex(ts->texture1)]
+                       .SampleLevel(
+                           gSamplerStates[NonUniformResourceIndex(ts->sampler1)],
+                           ts->pVertices[vid].uv,
+                           0.0f
+                       );
+    VSOutput output;
+    output.pos = float4(ts->pVertices[vid].pos.xyz, 1.0f);
+    output.color = color;
+    return output;
 }
 
 [shader("fragment")]
-float4 FragmentMain(float4 InColor)
+float4 FragmentMain(VSOutput In) : SV_Target
 {
-    return InColor;
+    return In.color;
 }

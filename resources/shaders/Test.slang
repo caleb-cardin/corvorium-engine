@@ -1,6 +1,4 @@
-
-#include "Bindless.slangh"
-
+// Copyright © 2026 Caleb Cardin. All rights reserved.
 struct VertexOutput {
     float4 pos : SV_Position;
     float3 color : COLOR;

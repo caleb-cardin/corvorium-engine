@@ -12,20 +12,22 @@ import CommonTypes;
 
 namespace Corvorium::Rendering::Vulkan {
 class VulkanCore;
+class VulkanShaderCache;
 
 struct PipelineCreateParamsBase {
     VulkanCore* Core{nullptr};
-    vk::PipelineCache PipelineCache{nullptr};
     VulkanShaderCache* ShaderCache{nullptr};
+    vk::PipelineCache PipelineCache{};
+    vk::PipelineLayout Layout{};
 };
 
 struct VulkanGraphicsPipelineCreateParams : public PipelineCreateParamsBase {
     Corvorium::Rendering::GraphicsPipelineCreateParams External{};
 };
 
-struct ComputePipelineCreateParams {};
+struct ComputePipelineCreateParams : public PipelineCreateParamsBase {};
 
-struct RaytracingPipelineCreateParams {};
+struct RaytracingPipelineCreateParams : public PipelineCreateParamsBase {};
 
 enum class PipelineType : u8 {
     Graphics,
@@ -36,9 +38,9 @@ enum class PipelineType : u8 {
 class VulkanPipeline {
 public:
     VulkanPipeline() = delete;
-    static ResultValue<VulkanPipeline> Create(const VulkanGraphicsPipelineCreateParams& Params);
-    static ResultValue<VulkanPipeline> Create(const ComputePipelineCreateParams& Params);
-    static ResultValue<VulkanPipeline> Create(const RaytracingPipelineCreateParams& Params);
+    static ResultValue<VulkanPipeline> CreateGraphics(const VulkanGraphicsPipelineCreateParams& Params);
+    static ResultValue<VulkanPipeline> CreateCompute(const ComputePipelineCreateParams& Params);
+    static ResultValue<VulkanPipeline> CreateRaytracing(const RaytracingPipelineCreateParams& Params);
 
     VulkanPipeline(const VulkanPipeline& Other) = delete;
     VulkanPipeline& operator=(const VulkanPipeline& Other) = delete;
@@ -57,8 +59,7 @@ private:
     PipelineType Type;
     Auto<VulkanCore*> Core;
     Auto<vk::Pipeline> Pipeline;
-    Auto<vk::PipelineLayout> Layout;
 
-    VulkanPipeline(PipelineType InType, VulkanCore* InCore, vk::Pipeline InPipeline, vk::PipelineLayout InLayout);
+    VulkanPipeline(PipelineType InType, VulkanCore* InCore, vk::Pipeline InPipeline);
 };
 }

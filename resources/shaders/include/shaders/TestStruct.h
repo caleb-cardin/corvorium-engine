@@ -2,17 +2,18 @@
 #ifndef TEST_STRUCT_H
 #define TEST_STRUCT_H
 
-#include "shaders/shared/SharedDef.h"
+#include "shaders/shared/SharedDef.slangh"
 
 SHADER_NAMESPACE_OPEN
 
-SLANG_STRUCT Vertex {
+struct Vertex {
     float4 pos;
     float2 uv;
 };
 
-SLANG_STRUCT TestStruct {
+struct TestStruct {
     Vertex* pVertices;
+    uint count;
     uint texture1;
     uint sampler1;
 };

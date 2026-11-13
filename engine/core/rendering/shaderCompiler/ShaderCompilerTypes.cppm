@@ -57,28 +57,6 @@ export enum class ShaderPipelineType : u8 {
     Compute
 };
 
-export struct ShaderReflection {
-    ShaderReflection() = default;
-    ShaderReflection(const ShaderReflection&) = delete;
-    ShaderReflection& operator=(const ShaderReflection&) = delete;
-
-    ShaderReflection(ShaderReflection&&) noexcept = default;
-    ShaderReflection& operator=(ShaderReflection&&) noexcept = default;
-
-    ~ShaderReflection() = default;
-
-    struct EntryPoint {
-        eastl::string Name;
-        Rendering::ShaderStageFlagBits Stage;
-        eastl::optional<eastl::vector<Rendering::VertexAttributeEntry>> VertexAttributes{};
-    };
-
-    ShaderPipelineType Type{ShaderPipelineType::Unknown};
-    eastl::vector<EntryPoint> EntryPoints{};
-    eastl::vector<Rendering::ShaderBindingEntry> BindingEntries{};
-    eastl::vector<Rendering::ShaderPushConstantEntry> PushConstants{};
-};
-
 export struct BindlessShaderReflection {
 public:
 
@@ -88,8 +66,8 @@ public:
     };
 
     BindlessShaderReflection() = default;
-    BindlessShaderReflection(const ShaderReflection&) = delete;
-    BindlessShaderReflection& operator=(const ShaderReflection&) = delete;
+    BindlessShaderReflection(const BindlessShaderReflection&) = delete;
+    BindlessShaderReflection& operator=(const BindlessShaderReflection&) = delete;
 
     BindlessShaderReflection(BindlessShaderReflection&&) noexcept = default;
     BindlessShaderReflection& operator=(BindlessShaderReflection&&) noexcept = default;
@@ -98,6 +76,5 @@ public:
 
     ShaderPipelineType Type{ShaderPipelineType::Unknown};
     eastl::vector<EntryPoint> EntryPoints{};
-    eastl::vector<Rendering::ShaderPushConstantEntry> PushConstants{};
 };
 }

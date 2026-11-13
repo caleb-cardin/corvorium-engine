@@ -10,7 +10,7 @@ import :VulkanPipelineUtils;
 import :VulkanCore;
 
 namespace Corvorium::Rendering::Vulkan {
-ResultValue<VulkanPipeline> VulkanPipeline::Create(const VulkanGraphicsPipelineCreateParams& Params)
+ResultValue<VulkanPipeline> VulkanPipeline::CreateGraphics(const VulkanGraphicsPipelineCreateParams& Params)
 {
     CRVM_ASSERT(Params.Core);
     CRVM_ASSERT(Params.ShaderCache);
@@ -39,7 +39,7 @@ ResultValue<VulkanPipeline> VulkanPipeline::Create(const VulkanGraphicsPipelineC
     GraphicsPipelineDescBuilder builder{}; // builder needs to stay in scope
     builder.SetRenderingCreateInfo(&renderInfo)
             .AddMultiShader(shader->Module, StageInfos)
-            .SetLayout(shader->Layout)
+            .SetLayout(Params.Layout)
             .SetColorBlends(Params.External.ColorBlend, 1)
             .SetPrimitiveType(Params.External.Primitive)
             .SetDepthTestType(Params.External.DepthTest);
@@ -54,18 +54,18 @@ ResultValue<VulkanPipeline> VulkanPipeline::Create(const VulkanGraphicsPipelineC
                        kError,
                        "Failed to create pipeline");
 
-    return VulkanPipeline(PipelineType::Graphics, Params.Core, pipelineResult.value, shader->Layout);
+    return VulkanPipeline(PipelineType::Graphics, Params.Core, pipelineResult.value);
 }
 
 
-ResultValue<VulkanPipeline> VulkanPipeline::Create(const ComputePipelineCreateParams& Params)
+ResultValue<VulkanPipeline> VulkanPipeline::CreateCompute(const ComputePipelineCreateParams& Params)
 {
     CRVM_ASSERT_MSG(false, "Vulkan compute pipeline creation not implemented");
     return ResultError(RenderError::InternalError);
 }
 
 
-ResultValue<VulkanPipeline> VulkanPipeline::Create(const RaytracingPipelineCreateParams& Params)
+ResultValue<VulkanPipeline> VulkanPipeline::CreateRaytracing(const RaytracingPipelineCreateParams& Params)
 {
     CRVM_ASSERT_MSG(false, "Vulkan raytracing pipeline creation not implemented");
     return ResultError(RenderError::InternalError);
@@ -76,11 +76,10 @@ VulkanPipeline::~VulkanPipeline()
     if (Core && Pipeline) {Core->GetDevice().destroyPipeline(Pipeline);}
 }
 
-VulkanPipeline::VulkanPipeline(PipelineType InType, VulkanCore* InCore, vk::Pipeline InPipeline, vk::PipelineLayout InLayout)
+VulkanPipeline::VulkanPipeline(PipelineType InType, VulkanCore* InCore, vk::Pipeline InPipeline)
     : Handle{PipelineHandle::New()}
     , Type{InType}
     , Core{InCore}
     , Pipeline{InPipeline}
-    , Layout{InLayout}
 {}
 }
