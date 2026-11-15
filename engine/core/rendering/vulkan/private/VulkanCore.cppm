@@ -74,6 +74,12 @@ RenderError VulkanCore::Initialize(const RenderCoreCreateParams& Params)
         return deviceRes;
     }
 
+    if (!InitAllocator())
+    {
+        Teardown();
+        return RenderError::InitializationFailed;
+    }
+
     auto bindlessResult = VulkanResourceManager::CreateBindlessResources(Device, Config);
     if (!bindlessResult.has_value())
     {
@@ -426,20 +432,22 @@ bool VulkanCore::SelectPhysicalDevice()
 
     PhysicalDevice = chosenDevice;
 
-    InitConfig();
+    SetBindlessLimits();
 
     return true;
 }
 
-void VulkanCore::InitConfig()
+void VulkanCore::SetBindlessLimits()
 {
     vk::PhysicalDeviceVulkan12Properties props{};
     vk::PhysicalDeviceProperties2 deviceProperties2{};
     deviceProperties2.pNext = &props;
     PhysicalDevice.getProperties2(&deviceProperties2);
 
-    u32 sampledImageCap = eastl::min(props.maxPerStageDescriptorUpdateAfterBindSampledImages, props.maxDescriptorSetUpdateAfterBindSampledImages);
-    u32 storageImageCap = eastl::min(props.maxPerStageDescriptorUpdateAfterBindStorageImages, props.maxDescriptorSetUpdateAfterBindStorageImages);
+    u32 sampledImageCap = eastl::min(props.maxPerStageDescriptorUpdateAfterBindSampledImages,
+                                     props.maxDescriptorSetUpdateAfterBindSampledImages);
+    u32 storageImageCap = eastl::min(props.maxPerStageDescriptorUpdateAfterBindStorageImages,
+                                     props.maxDescriptorSetUpdateAfterBindStorageImages);
     u32 samplerCap = eastl::min(props.maxPerStageDescriptorUpdateAfterBindSamplers, props.maxDescriptorSetUpdateAfterBindSamplers);
 
 
@@ -525,15 +533,6 @@ bool VulkanCore::SelectSurfaceFormats(vk::SurfaceKHR Surface)
     return true;
 }
 
-#define ENABLE_FEATURE(_enabled, _query, _featureName) \
-do { \
-if (_query._featureName) { \
-    _enabled._featureName = true; \
-} else { \
-    CRVM_LOG(VulkanLogger, kError, "Required feature not available: {}", #_featureName); \
-    return RenderError::NotSupported; \
-}} while (0)
-
 RenderError VulkanCore::InitDevice(const eastl::vector<vk::DeviceQueueCreateInfo>& QueueCreateInfos)
 {
     vk::DeviceCreateInfo info;
@@ -542,19 +541,18 @@ RenderError VulkanCore::InitDevice(const eastl::vector<vk::DeviceQueueCreateInfo
 
     // Extensions
 
-    constexpr eastl::array<const char*, 1> reqDeviceExtNames{
-        "VK_KHR_swapchain"
+    static constexpr eastl::array<const char*, 1> reqDeviceExtNames{
+        VK_KHR_SWAPCHAIN_EXTENSION_NAME
     };
-    constexpr const eastl::array<const char*, 9> optDeviceExtNames{
-        "VK_EXT_memory_budget",
-        "VK_EXT_memory_priority",
-        "VK_AMD_device_coherent_memory",
-        "VK_EXT_descriptor_heap",
-        "VK_KHR_maintenance7",
-        "VK_KHR_deferred_host_operations",
-        "VK_KHR_acceleration_structure",
-        "VK_KHR_ray_tracing_pipeline",
-        "VK_EXT_mesh_shader"
+    static constexpr eastl::array<const char*, 9> optDeviceExtNames{
+        VK_EXT_MEMORY_BUDGET_EXTENSION_NAME,
+        VK_EXT_MEMORY_PRIORITY_EXTENSION_NAME,
+        VK_EXT_DESCRIPTOR_HEAP_EXTENSION_NAME,
+        VK_KHR_MAINTENANCE_7_EXTENSION_NAME,
+        VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME,
+        VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME,
+        VK_KHR_RAY_TRACING_PIPELINE_EXTENSION_NAME,
+        VK_EXT_MESH_SHADER_EXTENSION_NAME
     };
 
     u32 propertyCount = 0;
@@ -565,81 +563,62 @@ RenderError VulkanCore::InitDevice(const eastl::vector<vk::DeviceQueueCreateInfo
     CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, RenderError::InternalError, VulkanLogger, kError, "Failed to enumerate physical devices.");
     // TODO check results
 
-    auto checkOptExtName = [optDeviceExtNames](const eastl::vector<vk::ExtensionProperties>& available) -> eastl::vector<const char*> {
-        eastl::vector<const char*> extensions;
-        for (const auto& prop: available)
-        {
-            for (const char* checkName: optDeviceExtNames)
-            {
-                if (std::strcmp(prop.extensionName, checkName) == 0)
-                {
-                    extensions.emplace_back(checkName);
-                }
-            }
-        }
-        return extensions;
+    auto isSupported = [&properties](eastl::string_view extName) -> bool {
+        return eastl::find_if(properties.begin(),
+                              properties.end(),
+                              [&extName](const vk::ExtensionProperties& prop) {
+                                  return extName == eastl::string_view{prop.extensionName.data()};
+                              }) != properties.end();
     };
 
-    eastl::vector<const char*> extensions = checkOptExtName(properties);
-    extensions.insert(extensions.end(), reqDeviceExtNames.begin(), reqDeviceExtNames.end());
+    for (const auto* reqExt: reqDeviceExtNames)
+    {
+        CRVM_LOG_RETURN_IF(!isSupported(reqExt),
+                           RenderError::NotSupported,
+                           VulkanLogger,
+                           kError,
+                           "Required device extension not supported: {}",
+                           reqExt);
+        Config.DeviceExtensions.Names.emplace_back(reqExt);
+    }
+    for (const auto* optExt: optDeviceExtNames)
+    {
+        CRVM_LOG_CONTINUE_IF(!isSupported(optExt), VulkanLogger, kWarning, "Optional device extension not supported: {}", optExt);
+        Config.DeviceExtensions.Names.emplace_back(optExt);
+    }
 
-    info.enabledExtensionCount = static_cast<u32>(extensions.size());
-    info.ppEnabledExtensionNames = extensions.data();
+    info.enabledExtensionCount = static_cast<u32>(Config.DeviceExtensions.Names.size());
+    info.ppEnabledExtensionNames = Config.DeviceExtensions.Names.data();
 
     // Features
 
-    vk::PhysicalDeviceFeatures2 coreFeatures;
-    vk::PhysicalDeviceVulkan11Features features11;
-    vk::PhysicalDeviceVulkan12Features features12;
-    vk::PhysicalDeviceVulkan13Features features13;
-    vk::PhysicalDeviceVulkan14Features features14;
-    coreFeatures.pNext = &features11;
-    features11.pNext = &features12;
-    features12.pNext = &features13;
-    features13.pNext = &features14;
+    Features::FeatureChain supportedFeatures{};
+    PhysicalDevice.getFeatures2(&supportedFeatures.get<vk::PhysicalDeviceFeatures2>());
 
-    PhysicalDevice.getFeatures2(&coreFeatures);
-    vk::PhysicalDeviceFeatures enabledCoreFeatures;
+    Features::FeatureChain enabledFeatures{};
+    bool requiredUnsupported = false;
 
-    vk::PhysicalDeviceVulkan11Features enabledFeatures11;
-    vk::PhysicalDeviceVulkan12Features enabledFeatures12;
-    enabledFeatures11.pNext = &enabledFeatures12;
-    vk::PhysicalDeviceVulkan13Features enabledFeatures13;
-    enabledFeatures12.pNext = &enabledFeatures13;
-    vk::PhysicalDeviceVulkan14Features enabledFeatures14;
-    enabledFeatures13.pNext = &enabledFeatures14;
+    for (u32 i = 0; i < static_cast<u32>(Features::Features::FEATURES_COUNT); ++i)
+    {
+        const Features::FeatureDescription& desc = Features::kFeatures[i];
+        if (desc.Access(supportedFeatures))
+        {
+            desc.Access(enabledFeatures) = true;
+            Config.DeviceFeatures.EnabledBits[i] = true;
+        }
+        else if (desc.Req == Features::Requirement::Required)
+        {
+            CRVM_LOG(VulkanLogger, kError, "Required feature is unsupported: {}", desc.Name);
+            requiredUnsupported = true;
+        }
+        else
+        {
+            CRVM_LOG(VulkanLogger, kInfo, "Optional feature is unsupported: {}", desc.Name);
+        }
+    }
+    if (requiredUnsupported) return RenderError::NotSupported;
 
-    ENABLE_FEATURE(enabledCoreFeatures, coreFeatures.features, samplerAnisotropy);
-    ENABLE_FEATURE(enabledCoreFeatures, coreFeatures.features, fillModeNonSolid);
-    ENABLE_FEATURE(enabledCoreFeatures, coreFeatures.features, shaderInt64);
-    ENABLE_FEATURE(enabledCoreFeatures, coreFeatures.features, shaderSampledImageArrayDynamicIndexing);
-    ENABLE_FEATURE(enabledCoreFeatures, coreFeatures.features, shaderStorageImageArrayDynamicIndexing);
-    ENABLE_FEATURE(enabledCoreFeatures, coreFeatures.features, shaderStorageImageReadWithoutFormat);
-    ENABLE_FEATURE(enabledCoreFeatures, coreFeatures.features, shaderStorageImageWriteWithoutFormat);
-
-    ENABLE_FEATURE(enabledFeatures11, features11, shaderDrawParameters);
-
-    ENABLE_FEATURE(enabledFeatures12, features12, descriptorIndexing);
-    ENABLE_FEATURE(enabledFeatures12, features12, bufferDeviceAddress);
-    ENABLE_FEATURE(enabledFeatures12, features12, timelineSemaphore);
-    ENABLE_FEATURE(enabledFeatures12, features12, descriptorBindingSampledImageUpdateAfterBind);
-    ENABLE_FEATURE(enabledFeatures12, features12, descriptorBindingStorageImageUpdateAfterBind);
-    ENABLE_FEATURE(enabledFeatures12, features12, descriptorBindingUpdateUnusedWhilePending);
-    ENABLE_FEATURE(enabledFeatures12, features12, descriptorBindingPartiallyBound);
-    ENABLE_FEATURE(enabledFeatures12, features12, runtimeDescriptorArray);
-    ENABLE_FEATURE(enabledFeatures12, features12, shaderSampledImageArrayNonUniformIndexing);
-    ENABLE_FEATURE(enabledFeatures12, features12, shaderStorageImageArrayNonUniformIndexing);
-    ENABLE_FEATURE(enabledFeatures12, features12, scalarBlockLayout);
-
-    ENABLE_FEATURE(enabledFeatures13, features13, dynamicRendering);
-    ENABLE_FEATURE(enabledFeatures13, features13, synchronization2);
-
-    ENABLE_FEATURE(enabledFeatures14, features14, maintenance5);
-    ENABLE_FEATURE(enabledFeatures14, features14, maintenance6);
-
-    info.pEnabledFeatures = &enabledCoreFeatures;
-    info.pNext = &enabledFeatures11;
-
+    info.pNext = &enabledFeatures.get<vk::PhysicalDeviceFeatures2>();
 
     if (vk::ResultValue result = PhysicalDevice.createDevice(info);
         result.has_value())
@@ -654,18 +633,16 @@ RenderError VulkanCore::InitDevice(const eastl::vector<vk::DeviceQueueCreateInfo
 
     QueueManager.BindQueues(Device);
 
-    bool allocSuccess = InitAllocator(extensions);
-
-    return allocSuccess ? RenderError::Success : RenderError::InitializationFailed;
+    return RenderError::Success;
 }
 #undef ENABLE_FEATURE
 
-bool VulkanCore::InitAllocator(const eastl::vector<const char*>& EnabledExtensionNames)
+bool VulkanCore::InitAllocator()
 {
     u32 allocatorFlags{0};
 
     eastl::string_hash_map<u32> extensionMap{};
-    for (const auto* extName: EnabledExtensionNames)
+    for (const auto* extName: Config.DeviceExtensions.Names)
     {
         extensionMap.emplace(extName, 1);
     }
@@ -732,7 +709,6 @@ void VulkanCore::Teardown()
 
         Pipelines.clear();
         ShaderCache.reset();
-        Swapchains.clear();
 
         if (BindlessRes.DescriptorSetLayout) Device.destroyDescriptorSetLayout(BindlessRes.DescriptorSetLayout);
         if (BindlessRes.PipelineLayout) Device.destroyPipelineLayout(BindlessRes.PipelineLayout);
@@ -746,6 +722,7 @@ void VulkanCore::Teardown()
         Device.destroy();
         Device = nullptr;
     }
+    Swapchains.clear();
 
     PhysicalDevice = nullptr;
     if (DebugMessenger)

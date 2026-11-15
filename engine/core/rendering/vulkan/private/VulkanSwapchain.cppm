@@ -14,8 +14,11 @@ import :VulkanCore;
 namespace Corvorium::Rendering::Vulkan {
 VulkanSwapchain::VulkanSwapchain(const VulkanSwapchainCreateParams& Params)
 {
-    CRVM_ASSERT(Core);
+    CRVM_ASSERT(Params.Core);
     CRVM_ASSERT(Params.Window);
+    Core = Params.Core;
+    Window = Params.Window;
+
     Surface = Util::CreateWindowSurface(Params.Instance, Window);
 
     vk::PhysicalDevice physicalDevice = Core->GetPhysicalDevice();
@@ -78,53 +81,66 @@ bool VulkanSwapchain::Initialize(const VulkanSwapchainCreateParams& Params)
 
 void VulkanSwapchain::Teardown()
 {
+    if (!Core) return;
 
-    if (Core)
+    if (vk::Device device = Core->GetDevice())
     {
-        vk::Device device = Core->GetDevice();
+        ReleaseCommandResources();
 
-        if (device)
+        for (auto view: ImageViews) device.destroyImageView(view);
+        ImageViews.clear();
+        Images.clear();
+
+        for (auto& pDepth: DepthImages) pDepth.reset();
+
+        if (Swapchain)
         {
-            ReleaseCommandResources();
+            device.destroySwapchainKHR(Swapchain);
+            Swapchain = nullptr;
+        }
 
-            for (auto view: ImageViews)
+        for (auto& cmdPool: FrameCommandPools)
+        {
+            if (cmdPool)
             {
-                device.destroyImageView(view);
-            }
-            ImageViews.clear();
-            Images.clear();
-
-            for (auto& pDepth: DepthImages)
-            {
-                pDepth.reset();
-            }
-
-            if (Swapchain) device.destroySwapchainKHR(Swapchain);
-
-            for (const auto& cmdPool: FrameCommandPools)
-            {
-                if (cmdPool) device.destroyCommandPool(cmdPool);
-            }
-
-            for (const auto& fence: InFlightFences)
-            {
-                if (fence) device.destroyFence(fence);
-            }
-            for (const auto& semaphore: ImageAvailableSemaphores)
-            {
-                if (semaphore) device.destroySemaphore(semaphore);
-            }
-            for (const auto& semaphore: FrameCompleteSemaphores)
-            {
-                device.destroySemaphore(semaphore);
+                device.destroyCommandPool(cmdPool);
+                cmdPool = nullptr;
             }
         }
 
-        if (vk::Instance vulkanInstance = Core->GetInstance(); Surface)
+        for (auto& fence: InFlightFences)
         {
-            vulkanInstance.destroySurfaceKHR(Surface);
+            if (fence)
+            {
+                device.destroyFence(fence);
+                fence = nullptr;
+            }
         }
+
+        for (auto& sem: ImageAvailableSemaphores)
+        {
+            if (sem)
+            {
+                device.destroySemaphore(sem);
+                sem = nullptr;
+            }
+        }
+
+        for (auto& sem: FrameCompleteSemaphores)
+            if (sem) device.destroySemaphore(sem);
+        FrameCompleteSemaphores.clear();
     }
+
+    if (Surface)
+    {
+        if (vk::Instance instance = Core->GetInstance())
+        {
+            instance.destroySurfaceKHR(Surface);
+        }
+        Surface = nullptr;
+    }
+
+    Initialized = false;
 }
 
 RenderError VulkanSwapchain::CreateOrRecreateSwapchain()
@@ -345,7 +361,8 @@ void VulkanSwapchain::ReleaseCommandResources()
     for (auto& cmdPool: FrameCommandPools)
     {
         vk::Result res = device.resetCommandPool(cmdPool, vk::CommandPoolResetFlagBits::eReleaseResources);
-        if (res != vk::Result::eSuccess) CRVM_LOG(VulkanLogger, kError, "Failed to reset swapchain frame data.");
+        if (res != vk::Result::eSuccess)
+            CRVM_LOG(VulkanLogger, kError, "Failed to reset swapchain frame data.");
     }
     for (auto& cmdList: FrameCommandLists)
     {
@@ -481,7 +498,7 @@ vk::Result VulkanSwapchain::CompleteFrame(VulkanQueue* SubmitQueue, VulkanQueue*
     waitInfo.deviceIndex = 0;
 
     eastl::vector<vk::CommandBufferSubmitInfo> commandBufferInfos{cmdBuffers.size(), vk::CommandBufferSubmitInfo{}};
-    for (u32 i = 0; const auto& cmdBuffer : cmdBuffers)
+    for (u32 i = 0; const auto& cmdBuffer: cmdBuffers)
     {
         vk::CommandBufferSubmitInfo& info = commandBufferInfos[i++];
         info.commandBuffer = cmdBuffer;

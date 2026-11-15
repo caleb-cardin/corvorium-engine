@@ -117,6 +117,12 @@ public:
         return *this;
     }
 
+    Auto& operator=(Ptr Other) noexcept
+    {
+        Pointer = Other;
+        return *this;
+    }
+
     inline Ptr operator->() { return Pointer; }
     inline Ptr operator->() const { return Pointer; }
 

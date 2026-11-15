@@ -28,6 +28,74 @@ Log::Logger VulkanLogger{"VulkanRendering"};
 constexpr u32 kMaxFramesInFlight = 2;
 constexpr u64 kMaxTimeout = UINT64_MAX;
 
+namespace Features {
+enum class Requirement : u8 {
+    Required,
+    Optional
+};
+// Enum, Member, vulkan feature name, req/opt
+// clang-format off
+#define CRVM_VK_FEATURE_LIST(_macro) \
+    _macro(ShaderInt64,                         vk::PhysicalDeviceFeatures2,        features.shaderInt64,                               Required, nullptr, 0) \
+    _macro(ShaderInt16,                         vk::PhysicalDeviceFeatures2,        features.shaderInt16,                               Required, nullptr, 0) \
+    _macro(SamplerAnisotropy,                   vk::PhysicalDeviceFeatures2,        features.samplerAnisotropy,                         Optional, nullptr, 0) \
+    _macro(FillModeNonSolid,                    vk::PhysicalDeviceFeatures2,        features.fillModeNonSolid,                          Required, nullptr, 0) \
+    _macro(TextureArrayDynamicIndexing,         vk::PhysicalDeviceFeatures2,        features.shaderSampledImageArrayDynamicIndexing,    Required, nullptr, 0) \
+    _macro(StorageImageArrayDynamicIndexing,    vk::PhysicalDeviceFeatures2,        features.shaderStorageImageArrayDynamicIndexing,    Required, nullptr, 0) \
+    _macro(StorageImageReadNoFormat,            vk::PhysicalDeviceFeatures2,        features.shaderStorageImageReadWithoutFormat,       Optional, nullptr, 0) \
+    _macro(StorageImageWriteNoFormat,           vk::PhysicalDeviceFeatures2,        features.shaderStorageImageWriteWithoutFormat,      Optional, nullptr, 0) \
+    _macro(ShaderDrawParams,                    vk::PhysicalDeviceVulkan11Features, shaderDrawParameters,                           Required, nullptr, 0) \
+    _macro(ShaderFloat16,                       vk::PhysicalDeviceVulkan12Features, shaderFloat16,                                  Required, nullptr, 0) \
+    _macro(ShaderInt8,                          vk::PhysicalDeviceVulkan12Features, shaderInt8,                                     Required, nullptr, 0) \
+    _macro(BufferDeviceAddress,                 vk::PhysicalDeviceVulkan12Features, bufferDeviceAddress,                            Required, nullptr, 0) \
+    _macro(TimelineSemaphore,                   vk::PhysicalDeviceVulkan12Features, timelineSemaphore,                              Required, nullptr, 0) \
+    _macro(DescriptorTexturePostUpdate,         vk::PhysicalDeviceVulkan12Features, descriptorBindingSampledImageUpdateAfterBind,   Required, nullptr, 0) \
+    _macro(DescriptorStorageImagePostUpdate,    vk::PhysicalDeviceVulkan12Features, descriptorBindingStorageImageUpdateAfterBind,   Required, nullptr, 0) \
+    _macro(DescriptorUpdateUnusedPending,       vk::PhysicalDeviceVulkan12Features, descriptorBindingUpdateUnusedWhilePending,      Required, nullptr, 0) \
+    _macro(DescriptorPartiallyBound,            vk::PhysicalDeviceVulkan12Features, descriptorBindingPartiallyBound,                Required, nullptr, 0) \
+    _macro(DescriptorRuntimeArray,              vk::PhysicalDeviceVulkan12Features, runtimeDescriptorArray,                         Required, nullptr, 0) \
+    _macro(TextureArrayNonUniformIndexing,      vk::PhysicalDeviceVulkan12Features, shaderSampledImageArrayNonUniformIndexing,      Required, nullptr, 0) \
+    _macro(StorageImageArrayNonUniformIndexing, vk::PhysicalDeviceVulkan12Features, shaderStorageImageArrayNonUniformIndexing,      Required, nullptr, 0) \
+    _macro(ScalarBlockLayout,                   vk::PhysicalDeviceVulkan12Features, scalarBlockLayout,      Required, nullptr, 0) \
+    _macro(DynamicRendering,                    vk::PhysicalDeviceVulkan13Features, dynamicRendering,       Required, nullptr, 0) \
+    _macro(Synchronization2,                    vk::PhysicalDeviceVulkan13Features, synchronization2,       Required, nullptr, 0) \
+    _macro(Maintenance5,                        vk::PhysicalDeviceVulkan14Features, maintenance5,           Optional, nullptr, VK_VERSION_1_4) \
+    _macro(Maintenance6,                        vk::PhysicalDeviceVulkan14Features, maintenance6,           Optional, nullptr, VK_VERSION_1_4) \
+    _macro(RayQuery,                         vk::PhysicalDeviceRayQueryFeaturesKHR, rayQuery,               Optional, VK_KHR_RAY_QUERY_EXTENSION_NAME, 0) \
+    _macro(AccelStruct,         vk::PhysicalDeviceAccelerationStructureFeaturesKHR, accelerationStructure,  Optional, VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME, 0) \
+    _macro(RayTracingPipeline,     vk::PhysicalDeviceRayTracingPipelineFeaturesKHR, rayTracingPipeline,     Optional, VK_KHR_RAY_TRACING_PIPELINE_EXTENSION_NAME, 0) \
+    _macro(NullDescriptor,                vk::PhysicalDeviceRobustness2FeaturesEXT, nullDescriptor,         Optional, VK_KHR_ROBUSTNESS_2_EXTENSION_NAME, 0)
+// clang-format on
+
+using FeatureChain = vk::StructureChain<
+    vk::PhysicalDeviceFeatures2, vk::PhysicalDeviceVulkan11Features, vk::PhysicalDeviceVulkan12Features, vk::PhysicalDeviceVulkan13Features, vk::PhysicalDeviceVulkan14Features,
+    vk::PhysicalDeviceRayQueryFeaturesKHR, vk::PhysicalDeviceAccelerationStructureFeaturesKHR, vk::PhysicalDeviceRayTracingPipelineFeaturesKHR,
+    vk::PhysicalDeviceRobustness2FeaturesKHR
+>;
+
+enum class Features {
+#define CRVM_VK_FEATURE_NAME(_id, ...) _id,
+    CRVM_VK_FEATURE_LIST(CRVM_VK_FEATURE_NAME)
+#undef CRVM_VK_FEATURE_NAME
+    FEATURES_COUNT
+};
+
+struct FeatureDescription {
+    const char* Name;
+    Requirement Req;
+    vk::Bool32& (*Access)(FeatureChain&);
+};
+
+inline constexpr FeatureDescription kFeatures[] = {
+#define CRVM_VK_FEATURE_DESC(_id, _struct, _member, _req, ...) \
+    {#_member, Requirement::_req, \
+        [](FeatureChain& fc) -> vk::Bool32& {return fc.get<_struct>()._member;}},
+    CRVM_VK_FEATURE_LIST(CRVM_VK_FEATURE_DESC)
+#undef CRVM_VK_FEATURE_DESC
+};
+
+}
+
 namespace Util {
 vk::Bool32 DebugCallback(
     vk::DebugUtilsMessageSeverityFlagBitsEXT MessageSeverity,

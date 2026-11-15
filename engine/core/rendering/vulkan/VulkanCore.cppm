@@ -1,6 +1,7 @@
 // Copyright © 2026 Caleb Cardin. All rights reserved.
 module;
 
+#include "EASTL/bitset.h"
 #include "EASTL/hash_map.h"
 #include "EASTL/vector_map.h"
 #include "EASTL/string.h"
@@ -25,6 +26,24 @@ struct VulkanConfig {
         static constexpr u32 kSamplerMax{2048};
         u32 SamplerCount{};
     } Bindless{};
+    struct EnabledDeviceExtensions {
+        static constexpr u32 kMaxExtensions{32};
+        bool IsEnabled(const char* ExtName) const
+        {
+            return eastl::find_if(Names.begin(), Names.end(),
+                [&ExtName](const char* Name) {return std::strcmp(Name, ExtName) == 0;});
+        }
+    private:
+        friend class VulkanCore;
+        eastl::fixed_vector<const char*, kMaxExtensions> Names{};
+    } DeviceExtensions;
+    struct EnabledDeviceFeatures {
+        bool IsEnabled(Features::Features Feature) {return EnabledBits[static_cast<u32>(Feature)];}
+    private:
+        friend class VulkanCore;
+        eastl::bitset<static_cast<u32>(Features::Features::FEATURES_COUNT)> EnabledBits{};
+    };
+    EnabledDeviceFeatures DeviceFeatures{};
 };
 
 class VulkanCore final : public IRenderCore {
@@ -101,10 +120,10 @@ private:
 
     [[nodiscard]] bool InitInstance();
     [[nodiscard]] bool SelectPhysicalDevice();
-    [[nodiscard]] void InitConfig();
+    [[nodiscard]] void SetBindlessLimits();
     [[nodiscard]] bool SelectSurfaceFormats(vk::SurfaceKHR Surface);
     [[nodiscard]] RenderError InitDevice(const eastl::vector<vk::DeviceQueueCreateInfo>& QueueCreateInfos);
-    [[nodiscard]] bool InitAllocator(const eastl::vector<const char*>& EnabledExtensionNames);
+    [[nodiscard]] bool InitAllocator();
     [[nodiscard]] bool InitPipelineCache();
 
     void Teardown();

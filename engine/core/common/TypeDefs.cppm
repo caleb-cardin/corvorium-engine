@@ -19,6 +19,10 @@ using i64 = std::int64_t;
 using f32 = float;
 using f64 = double;
 
+using b8 = u8;
+using b16 = u16;
+using b32 = u32;
+using b64 = u64;
 
 namespace Detail {
 template<typename T>
