@@ -21,7 +21,8 @@ using TextureIndex = uint;
 using SamplerIndex = uint;
 using StorageIndex = uint;
 
-template<typename T> struct DevicePtr {
+template<typename T>
+struct DevicePtr {
     DevicePtr() = default;
     DevicePtr(T* Ptr)
         : Address{static_cast<uint64_t>(Ptr)}
@@ -31,6 +32,11 @@ template<typename T> struct DevicePtr {
     constexpr auto operator<=>(const DevicePtr&) const = default;
 
     uint64_t Address{0};
+};
+
+struct TextureAccessor {
+    uint32_t Texture;
+    uint32_t Sampler;
 };
 
 struct FrameData {};
@@ -47,6 +53,11 @@ SHADER_NAMESPACE_CLOSE
 #define SHADER_NAMESPACE_CLOSE
 
 #define SLANG_GLOBAL_BINDING(_set, _binding) [[vk::binding(_binding, _set)]]
+
+struct TextureAccessor {
+    uint Texture;
+    uint Sampler;
+};
 
 
 public typealias DevicePtr<T> = T*;

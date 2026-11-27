@@ -142,35 +142,30 @@ ResultValue<BindlessShaderReflection> CompileContext::BindlessReflect(Slang::Com
                                  name);
 
 
-            Shader::BindlessResourceAccess access{};
             Shader::BindlessResourceType type{};
             switch (elemTypeLayout->getKind())
             {
             case slang::TypeReflection::Kind::Resource:
             {
-                if (const SlangResourceAccess slangAccess = elemTypeLayout->getResourceAccess(); slangAccess == SLANG_RESOURCE_ACCESS_READ)
-                {
-                    access = Shader::BindlessResourceAccess::Read;
-                }
-                else if (slangAccess == SLANG_RESOURCE_ACCESS_READ_WRITE)
-                {
-                    access = Shader::BindlessResourceAccess::ReadWrite;
-                }
-                else
-                {
-                    CRVM_LOG(ShaderCompilerLogger, kError, "Unexpected bindless global array has unexpected access: {}", name);
-                    continue;
-                }
 
                 u32 checkShape = elemTypeLayout->getResourceShape() & SLANG_RESOURCE_BASE_SHAPE_MASK;
-                if (checkShape == SLANG_TEXTURE_2D) type = Shader::BindlessResourceType::Texture2D;
+                if (checkShape == SLANG_TEXTURE_2D)
+                {
+                    if (const SlangResourceAccess slangAccess = elemTypeLayout->getResourceAccess(); slangAccess == SLANG_RESOURCE_ACCESS_READ)
+                    {
+                        type = Shader::BindlessResourceType::Texture2D;
+                    }
+                    else if (slangAccess == SLANG_RESOURCE_ACCESS_READ_WRITE)
+                    {
+                        type = Shader::BindlessResourceType::StorageTexture2D;
+                    }
+                }
                 else if (checkShape == SLANG_TEXTURE_3D) type = Shader::BindlessResourceType::Texture3D;
                 else if (checkShape == SLANG_TEXTURE_CUBE) type = Shader::BindlessResourceType::TextureCube;
                 break;
             }
             case slang::TypeReflection::Kind::SamplerState:
             {
-                access = Shader::BindlessResourceAccess::None;
                 type = Shader::BindlessResourceType::Sampler;
                 break;
             }
@@ -189,7 +184,7 @@ ResultValue<BindlessShaderReflection> CompileContext::BindlessReflect(Slang::Com
                 });
             CRVM_LOG_RETURN_IF(it == Shader::kBindlessArray.end(), ResultError(ShaderCompilerError::ShaderReflectionFailure), ShaderCompilerLogger, kError, "Unexpected bindless global array: {}", name);
 
-            if (it->Set != set || it->Binding != binding || it->Type != type || it->Access != access)
+            if (it->Set != set || it->Binding != binding || it->Type != type)
             {
                 CRVM_LOG(ShaderCompilerLogger, kError, "Expected bindless global array properties did not match: {}", name);
                 return ResultError(ShaderCompilerError::ShaderReflectionFailure);

@@ -39,30 +39,6 @@ SlangOptimizationLevel ToSlangType(OptimizationLevel OptLevel)
     }
 }
 
-ShaderResourceType FromSlangType(slang::BindingType Binding)
-{
-    switch (Binding)
-    {
-    case slang::BindingType::Texture:
-        return ShaderResourceType::Texture;
-    case slang::BindingType::Sampler:
-        return ShaderResourceType::Sampler;
-    case slang::BindingType::CombinedTextureSampler:
-        return ShaderResourceType::CombinedTextureSampler;
-    case slang::BindingType::RayTracingAccelerationStructure:
-        return ShaderResourceType::AccelerationStructure;
-    case slang::BindingType::MutableTexture:
-        return ShaderResourceType::StorageTexture;
-
-    case slang::BindingType::PushConstant:
-        return ShaderResourceType::PushConstant;
-
-    default:
-        CRVM_ASSERT_MSG(false, "Unhandled ShaderResourceType");
-        return ShaderResourceType::Unknown;
-    }
-}
-
 ShaderStageFlagBits FromSlangType(SlangStage InStage)
 {
     switch (InStage)
@@ -99,30 +75,6 @@ ShaderStageFlagBits FromSlangType(SlangStage InStage)
         [[fallthrough]];
     default:
         return ShaderStageFlagBits::None;
-    }
-}
-
-Format FromSlangType(slang::TypeReflection::ScalarType ScalarType, u8 Count)
-{
-    using fst = Format::ScalarType;
-    using fcs = Format::ComponentSize;
-    using fcc = Format::ComponentCount;
-    switch (ScalarType)
-    {
-    case slang::TypeReflection::Int32:
-        return Format{.Count = static_cast<fcc>(Count), .Size = fcs::e32, .Type = fst::I};
-    case slang::TypeReflection::UInt32:
-        return Format{.Count = static_cast<fcc>(Count), .Size = fcs::e32, .Type = fst::U};
-    case slang::TypeReflection::Int64:
-        return Format{.Count = static_cast<fcc>(Count), .Size = fcs::e64, .Type = fst::I};
-    case slang::TypeReflection::UInt64:
-        return Format{.Count = static_cast<fcc>(Count), .Size = fcs::e64, .Type = fst::U};
-    case slang::TypeReflection::Float32:
-        return Format{.Count = static_cast<fcc>(Count), .Size = fcs::e32, .Type = fst::F};
-    case slang::TypeReflection::Float64:
-        return Format{.Count = static_cast<fcc>(Count), .Size = fcs::e64, .Type = fst::F};
-    default:
-        return {};
     }
 }
 }

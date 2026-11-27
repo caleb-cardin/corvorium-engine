@@ -6,6 +6,7 @@ module;
 module Rendering:VulkanCommandBuffer;
 import vulkan;
 import :VulkanCore;
+import :VulkanResourceManager;
 import :VulkanSwapchain;
 import :Types;
 
@@ -37,6 +38,16 @@ public:
         vk::CommandBufferBeginInfo info;
         vk::Result res = CmdBuf.begin(info);
         CRVM_LOG_IF(res != vk::Result::eSuccess, VulkanLogger, kError, "Failed to begin command recording");
+
+        auto* resMngr = Core->GetResourceManager();
+        vk::DescriptorSet ds = resMngr->GetDescriptorSet();
+        vk::BindDescriptorSetsInfo bindInfo;
+        bindInfo.stageFlags = vk::ShaderStageFlagBits::eAll;
+        bindInfo.firstSet = 0;
+        bindInfo.descriptorSetCount = 1;
+        bindInfo.pDescriptorSets = &ds;
+        bindInfo.layout = resMngr->GetPipelineLayout();
+        CmdBuf.bindDescriptorSets2(bindInfo);
         return true;
     }
 

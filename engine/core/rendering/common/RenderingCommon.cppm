@@ -30,16 +30,14 @@ export enum class ImageUsageFlagBits : u8 {
     DepthStencilAttachment FLAG_BIT(1),
     ShaderResource FLAG_BIT(2),
     Storage FLAG_BIT(3),
-    TransferDst FLAG_BIT(4),
-    TransferSrc FLAG_BIT(5),
+    Upload FLAG_BIT(4),
+    Readback FLAG_BIT(5),
 
-    TransferMask = TransferDst | TransferSrc
+    TransferMask = Upload | Readback
 };
-}
 
 DECLARE_FLAG_TYPE_EXPORT(ImageUsageFlags, ImageUsageFlagBits, Rendering);
 
-namespace Rendering {
 export enum class ShaderStageFlagBits : u16 {
     None = 0,
 
@@ -61,88 +59,17 @@ export enum class ShaderStageFlagBits : u16 {
 
     Compute FLAG_BIT(13),
 };
-}
 
-DECLARE_FLAG_TYPE_NS(ShaderStageFlags, Rendering::ShaderStageFlagBits, Rendering)
+DECLARE_FLAG_TYPE_EXPORT(ShaderStageFlags, ShaderStageFlagBits, Rendering)
 
-namespace Rendering {
-export enum class ShaderResourceType {
-    Unknown,
-    // write-only image
-    Texture,
-    // read-write image
-    StorageTexture,
-    // standalone sampler
-    Sampler,
-    // texture & sampler
-    CombinedTextureSampler,
-    // push-constant data
-    PushConstant,
-    // raytracing acceleration structure
-    AccelerationStructure
-};
-
-
-export struct CRVM_API ShaderBindingEntry {
-    eastl::string Name{};
-    ShaderResourceType Type{};
-    u32 Set{};
-    u32 Binding{};
-    eastl::optional<u32> Count{};
-    eastl::optional<u32> ElementSize{};
-    ShaderStageFlags Stage{ShaderStageFlagBits::None};
-};
-
-export struct CRVM_API ShaderPushConstantEntry {
-    eastl::string Name{};
-    u32 Offset{};
-    u32 Size{};
-    ShaderStageFlags Stage{ShaderStageFlagBits::None};
-};
-
-
-export struct alignas(4) CRVM_API Format {
-    // The following enums use underlying values to decode into an indexed array.
-    // If any of the following values, the conversion function(s) must also be changed.
-
-    enum class ComponentCount : u8 {
-        e1 = 1,
-        e2 = 2,
-        e3 = 3,
-        e4 = 4,
-        Unknown = static_cast<u8>(~0x0),
-    } Count{ComponentCount::Unknown};
-    enum class ComponentSize : u8 {
-        e8 = 8,
-        e16 = 16,
-        e32 = 32,
-        e64 = 64,
-        Unknown = static_cast<u8>(~0x0),
-    } Size{ComponentSize::Unknown};
-    enum class ScalarType : u8 {
-        U = 0, // unsigned int
-        I = 1, // signed int
-        Un = 2, // unsigned norm
-        In = 3, // signed norm
-        Us = 4, // unsigned scaled
-        Is = 5, // signed scaled
-        F = 6, // float
-        Unknown = static_cast<u8>(~0x0),
-    } Type{ScalarType::Unknown};
-};
-
-export enum class SemanticType : u8 {
-    Position,
-    Normal,
-    TextureCoord,
-    Color,
-};
-
-export struct CRVM_API VertexAttributeEntry {
-    u32 Location{};
-    Format Format{};
-    SemanticType Semantic{};
-    u32 SemanticIndex{};
+export enum class Format {
+    Undefined,
+    R8_Unorm, RG8_Unorm, RGBA8_Unorm, BGRA8_Unorm,
+    R8_Srgb, RG8_Srgb, RGBA8_Srgb, BGRA8_Srgb,
+    R16_Sfloat, RG16_Sfloat, RGBA16_Sfloat,
+    R32_Sfloat, RG32_Sfloat, RGB32_Sfloat, RGBA32_Sfloat,
+    R32_Uint, RG32_Uint, RGB32_Uint, RGBA32_Uint,
+    D32_Sfloat, D24_Unorm_S8Uint,
 };
 
 }

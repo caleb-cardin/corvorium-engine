@@ -13,6 +13,7 @@ module;
 module Rendering:VulkanCoreImpl;
 import vulkan;
 import :VulkanCore;
+import :VulkanBuffer;
 import :CommandBufferImpl;
 import :VulkanCommandBuffer;
 import :VulkanSwapchain;
@@ -80,13 +81,13 @@ RenderError VulkanCore::Initialize(const RenderCoreCreateParams& Params)
         return RenderError::InitializationFailed;
     }
 
-    auto bindlessResult = VulkanResourceManager::CreateBindlessResources(Device, Config);
-    if (!bindlessResult.has_value())
+    auto resourceRes = VulkanResourceManager::Create(this);
+    if (!resourceRes.has_value())
     {
         Teardown();
-        return bindlessResult.error();
+        return resourceRes.error();
     }
-    BindlessRes = bindlessResult.value();
+    ResourceManager = eastl::make_unique<VulkanResourceManager>(eastl::move(resourceRes.value()));
 
     auto shaderCacheResult = VulkanShaderCache::Create(Device, FileProvider, Params.ShaderIncludePaths);
     if (!shaderCacheResult.has_value())
@@ -241,7 +242,7 @@ ResultValue<PipelineHandle> VulkanCore::PipelineCreate(const GraphicsPipelineCre
     internalParams.Core = this;
     internalParams.ShaderCache = ShaderCache.get();
     internalParams.PipelineCache = {nullptr};
-    internalParams.Layout = BindlessRes.PipelineLayout;
+    internalParams.Layout = ResourceManager->GetPipelineLayout();
     internalParams.External = Params;
 
     ResultValue<VulkanPipeline> pipelineRes = VulkanPipeline::CreateGraphics(internalParams);
@@ -271,41 +272,121 @@ ResultValue<ImageHandle> VulkanCore::ImageCreate(Size3D Size, Format Format, Ima
                                ? queueFamilies
                                : eastl::span<u32>{queueFamilies.data(), 1};
 
-    auto imgResult = VulkanImage::Create(params);
+    auto imgResult = ResourceManager->CreateImage(params);
     if (!imgResult.has_value()) return ResultError(imgResult.error());
 
-    auto handle = ImageHandle::New();
-    auto [it, success] = Images.try_emplace(handle, eastl::move(imgResult.value()));
-    CRVM_ASSERT_MSG(success, "Rendering internal error when creating image");
-
-    return handle;
+    return imgResult.value();
 }
 
-RenderError VulkanCore::ImageFillFromMemory(const ImageHandle Image, void* Data, const Format DataFormat, const u64 Size, const u64 Offset)
+RenderError VulkanCore::ImageFillFromMemorySync(ImageHandle Image, ByteView Data, Format DataFormat)
 {
-    if (Images.contains(Image))
-    {
-        auto it = Images.find(Image);
-        auto& image = it->second;
-        const vk::Format format = Util::ToVulkanType(DataFormat);
-        if (format != vk::Format::eUndefined && format != image.GetFormat())
-            CRVM_LOG(VulkanLogger, kWarning, "Filling an image with format mismatch.");
-        u8* dataBegin = reinterpret_cast<u8*>(Data);
-        vk::Result res = image.CopyFromMemory(ByteView{dataBegin, dataBegin + Size}, Offset);
-        if (res != vk::Result::eSuccess) return RenderError::InternalError;
-        return RenderError::Success;
-    }
-    return RenderError::ResourceNotFound;
-}
+    VulkanImage* image = ResourceManager->GetImage(Image);
+    if (!image) return RenderError::ResourceNotFound;
 
-RenderError VulkanCore::ImageFillFromMemory(const ImageHandle Image, const eastl::span<Color> Colors, const u64 Offset)
-{
-    static constexpr Format kStandardColorFormat{
-        .Count = Format::ComponentCount::e4,
-        .Size = Format::ComponentSize::e8,
-        .Type = Format::ScalarType::U
-    };
-    return ImageFillFromMemory(Image, Colors.data(), kStandardColorFormat, Colors.size_bytes(), Offset);
+    const vk::Format format = Util::ToVulkanType(DataFormat);
+    if (format != vk::Format::eUndefined && format != image->GetFormat())
+        CRVM_LOG(VulkanLogger, kWarning, "Filling an image with format mismatch.");
+
+    BufferCreateParams params;
+    params.Core = this;
+    VulkanQueue* transferQueue = QueueManager.Get(QueueRole::Transfer);
+    CRVM_ASSERT(transferQueue);
+    eastl::array<u32, 1> transferFamily = {transferQueue->GetFamily()};
+    params.QueueFamilies = transferFamily;
+    params.SizeBytes = Data.size();
+    params.Usage = vk::BufferUsageFlagBits::eTransferSrc;
+    params.Access = BufferAccess::Staging;
+
+    auto bufferRes = VulkanBuffer::Create(params);
+    CRVM_LOG_RETURN_IF(!bufferRes.has_value(), RenderError::InternalError, VulkanLogger, kError, "Failed to upload to image");
+    VulkanBuffer buffer = eastl::move(bufferRes.value());
+
+    void* staging = buffer.GetMapped();
+    CRVM_ASSERT(staging);
+    std::memcpy(staging, Data.data(), Data.size());
+    buffer.Flush();
+
+    vk::CommandPoolCreateInfo poolInfo{};
+    poolInfo.queueFamilyIndex = transferFamily[0];
+    poolInfo.flags = vk::CommandPoolCreateFlagBits::eTransient;
+    auto commandPoolRes = Device.createCommandPool(poolInfo);
+    CRVM_LOG_RETURN_IF(!commandPoolRes.has_value(), RenderError::InternalError, VulkanLogger, kError, "Failed to upload to image");
+    vk::CommandPool pool = commandPoolRes.value;
+
+    vk::CommandBufferAllocateInfo cmdInfo{};
+    cmdInfo.commandPool = pool;
+    cmdInfo.commandBufferCount = 1;
+
+    vk::CommandBuffer cmdBuf;
+    vk::Result res = Device.allocateCommandBuffers(&cmdInfo, &cmdBuf);
+    CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, RenderError::InternalError, VulkanLogger, kError, "Failed to upload to image");
+
+    vk::CommandBufferBeginInfo beginInfo{};
+    res = cmdBuf.begin(beginInfo);
+    CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, RenderError::InternalError, VulkanLogger, kError, "Failed to upload to image");
+
+    vk::ImageMemoryBarrier2 barrier{};
+    barrier.srcStageMask = vk::PipelineStageFlagBits2::eNone;
+    barrier.srcAccessMask = vk::AccessFlagBits2::eNone;
+    barrier.dstStageMask = vk::PipelineStageFlagBits2::eCopy;
+    barrier.dstAccessMask = vk::AccessFlagBits2::eTransferWrite;
+    barrier.oldLayout = vk::ImageLayout::eUndefined;
+    barrier.newLayout = vk::ImageLayout::eTransferDstOptimal;
+    barrier.srcQueueFamilyIndex = vk::QueueFamilyIgnored;
+    barrier.dstQueueFamilyIndex = vk::QueueFamilyIgnored;
+    barrier.image = image->GetImage();
+    barrier.subresourceRange = {vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1};
+
+    vk::DependencyInfo dependencyInfo{};
+    dependencyInfo.imageMemoryBarrierCount = 1;
+    dependencyInfo.pImageMemoryBarriers = &barrier;
+
+    cmdBuf.pipelineBarrier2(&dependencyInfo);
+
+    vk::BufferImageCopy region{};
+    region.bufferOffset = 0;
+    region.bufferRowLength = 0;
+    region.bufferImageHeight = 0;
+    region.imageSubresource = {vk::ImageAspectFlagBits::eColor, 0, 0, 1};
+    region.imageOffset = vk::Offset3D{ 0, 0, 0 };
+    region.imageExtent = image->GetExtent();
+
+    cmdBuf.copyBufferToImage(buffer.GetBuffer(), image->GetImage(), vk::ImageLayout::eTransferDstOptimal, 1, &region);
+
+    barrier.srcStageMask = vk::PipelineStageFlagBits2::eCopy;
+    barrier.srcAccessMask = vk::AccessFlagBits2::eTransferWrite;
+    barrier.dstStageMask = vk::PipelineStageFlagBits2::eNone;
+    barrier.dstAccessMask = vk::AccessFlagBits2::eNone;
+    barrier.oldLayout = vk::ImageLayout::eTransferDstOptimal;
+    barrier.newLayout = vk::ImageLayout::eShaderReadOnlyOptimal;
+
+    cmdBuf.pipelineBarrier2(&dependencyInfo);
+
+    res = cmdBuf.end();
+    CRVM_ASSERT(res == vk::Result::eSuccess);
+
+    vk::FenceCreateInfo fenceInfo{};
+    auto fenceRes = Device.createFence(fenceInfo);
+    CRVM_ASSERT(fenceRes.has_value());
+
+    vk::Fence fence = fenceRes.value;
+
+    vk::CommandBufferSubmitInfo cmdSubmit{};
+    cmdSubmit.commandBuffer = cmdBuf;
+
+    vk::SubmitInfo2 submitInfo;
+    submitInfo.pCommandBufferInfos = &cmdSubmit;
+    submitInfo.commandBufferInfoCount = 1;
+
+    res = transferQueue->Submit(submitInfo, fence);
+    CRVM_ASSERT(res == vk::Result::eSuccess);
+
+    Device.waitForFences(1, &fence, true, kMaxTimeout);
+
+    Device.destroyFence(fence);
+    Device.destroyCommandPool(pool);
+
+    return RenderError::Success;
 }
 
 const VulkanPipeline* VulkanCore::FindPipeline(PipelineHandle Pipeline)
@@ -450,7 +531,6 @@ void VulkanCore::SetBindlessLimits()
                                      props.maxDescriptorSetUpdateAfterBindStorageImages);
     u32 samplerCap = eastl::min(props.maxPerStageDescriptorUpdateAfterBindSamplers, props.maxDescriptorSetUpdateAfterBindSamplers);
 
-
     Config.Bindless.SampledImageCount = eastl::min(VulkanConfig::BindlessLimits::kSampledImageMax, sampledImageCap);
     Config.Bindless.StorageImageCount = eastl::min(VulkanConfig::BindlessLimits::kStorageImageMax, storageImageCap);
     Config.Bindless.SamplerCount = eastl::min(VulkanConfig::BindlessLimits::kSamplerMax, samplerCap);
@@ -458,11 +538,9 @@ void VulkanCore::SetBindlessLimits()
     const u32 maxResources = Config.Bindless.SampledImageCount + Config.Bindless.StorageImageCount + Config.Bindless.SamplerCount;
     if (maxResources > props.maxPerStageUpdateAfterBindResources)
     {
-        const f32 ratio = static_cast<f32>(props.maxPerStageUpdateAfterBindResources) / static_cast<f32>(maxResources);
-        Config.Bindless.SampledImageCount = static_cast<u32>(static_cast<f32>(Config.Bindless.SampledImageCount) * ratio);
-        Config.Bindless.StorageImageCount = static_cast<u32>(static_cast<f32>(Config.Bindless.StorageImageCount) * ratio);
-        Config.Bindless.SamplerCount = static_cast<u32>(static_cast<f32>(Config.Bindless.SamplerCount) * ratio);
-        CRVM_ASSERT(maxResources <= props.maxPerStageUpdateAfterBindResources);
+        Config.Bindless.SampledImageCount = (Config.Bindless.SampledImageCount * props.maxPerStageUpdateAfterBindResources) / maxResources;
+        Config.Bindless.StorageImageCount = (Config.Bindless.StorageImageCount * props.maxPerStageUpdateAfterBindResources) / maxResources;
+        Config.Bindless.SamplerCount = (Config.Bindless.SamplerCount * props.maxPerStageUpdateAfterBindResources) / maxResources;
     }
 }
 
@@ -544,7 +622,7 @@ RenderError VulkanCore::InitDevice(const eastl::vector<vk::DeviceQueueCreateInfo
     static constexpr eastl::array<const char*, 1> reqDeviceExtNames{
         VK_KHR_SWAPCHAIN_EXTENSION_NAME
     };
-    static constexpr eastl::array<const char*, 9> optDeviceExtNames{
+    static constexpr eastl::array<const char*, 8> optDeviceExtNames{
         VK_EXT_MEMORY_BUDGET_EXTENSION_NAME,
         VK_EXT_MEMORY_PRIORITY_EXTENSION_NAME,
         VK_EXT_DESCRIPTOR_HEAP_EXTENSION_NAME,
@@ -579,16 +657,22 @@ RenderError VulkanCore::InitDevice(const eastl::vector<vk::DeviceQueueCreateInfo
                            kError,
                            "Required device extension not supported: {}",
                            reqExt);
-        Config.DeviceExtensions.Names.emplace_back(reqExt);
+        Config.DeviceExtensions.Names.insert(reqExt);
     }
     for (const auto* optExt: optDeviceExtNames)
     {
         CRVM_LOG_CONTINUE_IF(!isSupported(optExt), VulkanLogger, kWarning, "Optional device extension not supported: {}", optExt);
-        Config.DeviceExtensions.Names.emplace_back(optExt);
+        Config.DeviceExtensions.Names.insert(optExt);
     }
 
-    info.enabledExtensionCount = static_cast<u32>(Config.DeviceExtensions.Names.size());
-    info.ppEnabledExtensionNames = Config.DeviceExtensions.Names.data();
+    eastl::fixed_vector<const char*, VulkanConfig::EnabledDeviceExtensions::kMaxExtensions, false> enabledExtensions{};
+    enabledExtensions.reserve(Config.DeviceExtensions.Names.size());
+    for (const auto& view: Config.DeviceExtensions.Names)
+    {
+        enabledExtensions.emplace_back(view.data());
+    }
+    info.enabledExtensionCount = static_cast<u32>(enabledExtensions.size());
+    info.ppEnabledExtensionNames = enabledExtensions.data();
 
     // Features
 
@@ -641,20 +725,14 @@ bool VulkanCore::InitAllocator()
 {
     u32 allocatorFlags{0};
 
-    eastl::string_hash_map<u32> extensionMap{};
-    for (const auto* extName: Config.DeviceExtensions.Names)
-    {
-        extensionMap.emplace(extName, 1);
-    }
-
-    if (extensionMap.contains(VK_EXT_MEMORY_BUDGET_EXTENSION_NAME))
+    if (Config.DeviceExtensions.IsEnabled(VK_EXT_MEMORY_BUDGET_EXTENSION_NAME))
         allocatorFlags |= VMA_ALLOCATOR_CREATE_EXT_MEMORY_BUDGET_BIT;
 
-    if (extensionMap.contains(VK_AMD_DEVICE_COHERENT_MEMORY_EXTENSION_NAME))
-        allocatorFlags |= VMA_ALLOCATOR_CREATE_AMD_DEVICE_COHERENT_MEMORY_BIT;
-
-    if (extensionMap.contains(VK_EXT_MEMORY_PRIORITY_EXTENSION_NAME))
+    if (Config.DeviceExtensions.IsEnabled(VK_EXT_MEMORY_PRIORITY_EXTENSION_NAME))
         allocatorFlags |= VMA_ALLOCATOR_CREATE_EXT_MEMORY_PRIORITY_BIT;
+
+    if (Config.DeviceFeatures.IsEnabled(Features::Features::BufferDeviceAddress))
+        allocatorFlags |= VMA_ALLOCATOR_CREATE_BUFFER_DEVICE_ADDRESS_BIT;
 
     allocatorFlags |= VMA_ALLOCATOR_CREATE_KHR_MAINTENANCE4_BIT; // Promoted to Vulkan 1.3, but VMA documentation does not show ignored.
     allocatorFlags |= VMA_ALLOCATOR_CREATE_KHR_MAINTENANCE5_BIT; // Promoted to Vulkan 1.4, but VMA documentation does not show ignored.
@@ -709,9 +787,7 @@ void VulkanCore::Teardown()
 
         Pipelines.clear();
         ShaderCache.reset();
-
-        if (BindlessRes.DescriptorSetLayout) Device.destroyDescriptorSetLayout(BindlessRes.DescriptorSetLayout);
-        if (BindlessRes.PipelineLayout) Device.destroyPipelineLayout(BindlessRes.PipelineLayout);
+        ResourceManager.reset();
 
         if (Allocator)
         {

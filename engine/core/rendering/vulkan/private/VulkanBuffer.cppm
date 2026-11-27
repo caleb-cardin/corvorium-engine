@@ -13,20 +13,6 @@ import vulkan;
 
 namespace Corvorium::Rendering::Vulkan {
 
-VmaAllocationCreateFlags GetOptimalCreateFlags(vk::BufferUsageFlags Usage)
-{
-    VmaAllocationCreateFlags outFlags{0};
-// TODO
-    return outFlags;
-}
-
-VmaMemoryUsage GetOptimalUsage(const vk::BufferUsageFlags Usage)
-{
-    VmaMemoryUsage outUsage{VMA_MEMORY_USAGE_AUTO};
-// TODO
-    return outUsage;
-}
-
 ResultValue<VulkanBuffer> VulkanBuffer::Create(const BufferCreateParams& Params)
 {
     CRVM_ASSERT(Params.Core);
@@ -34,12 +20,17 @@ ResultValue<VulkanBuffer> VulkanBuffer::Create(const BufferCreateParams& Params)
     vk::BufferCreateInfo info{};
     info.size = Params.SizeBytes;
     info.usage = Params.Usage;
-    info.sharingMode = Params.QueueFamilies.size() > 1 ? vk::SharingMode::eExclusive : vk::SharingMode::eConcurrent;
+    info.sharingMode = Params.QueueFamilies.size() == 1 ? vk::SharingMode::eExclusive : vk::SharingMode::eConcurrent;
     info.pQueueFamilyIndices = Params.QueueFamilies.data();
 
     VmaAllocationCreateInfo allocCreateInfo{};
-    allocCreateInfo.flags = GetOptimalCreateFlags(Params.Usage);
-    allocCreateInfo.usage = GetOptimalUsage(Params.Usage);
+    allocCreateInfo.flags = 0;
+    allocCreateInfo.usage = VMA_MEMORY_USAGE_AUTO;
+    if (Params.Access == BufferAccess::Staging)
+    {
+        allocCreateInfo.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT;
+        allocCreateInfo.usage = VMA_MEMORY_USAGE_AUTO_PREFER_HOST;
+    }
     allocCreateInfo.requiredFlags = 0;
     allocCreateInfo.preferredFlags = 0;
     allocCreateInfo.memoryTypeBits = 0;
@@ -65,34 +56,33 @@ ResultValue<VulkanBuffer> VulkanBuffer::Create(const BufferCreateParams& Params)
                        kError,
                        "Failed to create Buffer.")
 
+    vk::BufferDeviceAddressInfo addressInfo{};
+    addressInfo.buffer = buffer;
+
     VulkanBuffer newBuffer{};
     newBuffer.Core = Params.Core;
     newBuffer.Buffer = buffer;
     newBuffer.Allocation = allocation;
+
     newBuffer.MappedMemory = allocationInfo.pMappedData ? allocationInfo.pMappedData : nullptr;
-    newBuffer.AllocationOffset = allocationInfo.offset;
+    //newBuffer.DeviceAddress = Params.Core->GetDevice().getBufferAddress(&addressInfo);
+
+    newBuffer.Offset = allocationInfo.offset;
     newBuffer.Size = Params.SizeBytes;
     return newBuffer;
 }
 
-vk::Result VulkanBuffer::CopyFromMemory(const ByteView& Data, u64 Offset)
+VulkanBuffer::~VulkanBuffer()
 {
-    const vk::DeviceSize memSize = Data.size_bytes();
-    CRVM_LOG_RETURN_IF((Size - Offset) < memSize,
-                       vk::Result::eErrorUnknown,
-                       VulkanLogger,
-                       kError,
-                       "Attempted to fill image outside buffer bounds.");
-    return vk::Result{vmaCopyMemoryToAllocation(Core->GetAllocator(), Data.data(), Allocation, AllocationOffset + Offset, memSize)};
+    if (!Core) return;
+
+    VmaAllocator allocator = Core->GetAllocator();
+    vmaDestroyBuffer(allocator, Buffer.Native(), Allocation);
+
 }
 
-vk::Result VulkanBuffer::CopyToMemory(ByteView& Data, u64 Offset)
+void VulkanBuffer::Flush() const
 {
-    CRVM_LOG_RETURN_IF((Size - Offset) < Data.size_bytes(),
-                       vk::Result::eErrorUnknown,
-                       VulkanLogger,
-                       kError,
-                       "Attempted to read image outside buffer bounds.");
-    return vk::Result{vmaCopyAllocationToMemory(Core->GetAllocator(), Allocation, AllocationOffset + Offset, (void*)Data.data(), Data.size_bytes())};
+    vmaFlushAllocation(Core->GetAllocator(), Allocation, Offset, Size);
 }
 }

@@ -72,17 +72,9 @@ private:
     eastl::string_hash_map<ShaderHandle> FileToHandleMap{};
     eastl::vector_map<ShaderHandle, VulkanShader> HandleToShaderMap{};
 
-    vk::DescriptorSetLayout BindlessGlobalDescriptorLayout{};
-    vk::PushConstantRange BindlessPushConstantRange{};
-
     VulkanShaderCache(vk::Device InDevice,
                       FileSystem::IFileProvider* InFileProvider,
                       eastl::unique_ptr<ShaderCompiler::CompileContext>&& CompileContext);
-
-    void CreateDescriptorData(const eastl::vector<Rendering::ShaderBindingEntry>& Bindings,
-                              eastl::vector<vk::DescriptorSetLayout>& OutLayouts);
-    void CreateDescriptorMappings(const eastl::vector<Rendering::ShaderBindingEntry>& Bindings,
-                                  eastl::string_hash_map<ShaderBindingEntry>& BindingMap);
 
     void TeardownShader(VulkanShader& Shader);
 };

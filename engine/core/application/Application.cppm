@@ -12,9 +12,12 @@ module;
 export module Application;
 import Logging;
 import Event;
+import IO;
 import OS;
 import Rendering;
+import RenderingCommon;
 import VFS;
+
 import std;
 
 export namespace Corvorium {
@@ -52,9 +55,13 @@ Application::Application(eastl::string&& AppName)
     , FileSystem{eastl::make_unique<VFS::VirtualFileSystem>()}
 {
     eastl::string physicalPath = (std::filesystem::current_path()
-                              / std::filesystem::path("resources")
-                              / std::filesystem::path("shaders")).string().c_str();
+                                  / std::filesystem::path("resources")
+                                  / std::filesystem::path("shaders")).string().c_str();
     FileSystem->Mount(physicalPath, "shaders");
+    physicalPath = (std::filesystem::current_path()
+                    / std::filesystem::path("resources")
+                    / std::filesystem::path("images")).string().c_str();
+    FileSystem->Mount(physicalPath, "images");
 
     auto* windowManager = OSSubsys->GetWindowManager();
     MainWindowHandle = windowManager->NewWindow(1600, 900, Name.c_str());
@@ -85,11 +92,6 @@ bool Application::IsInitialized() const
 
 void Application::Run()
 {
-    eastl::string physicalPath = (std::filesystem::current_path()
-                                  / std::filesystem::path("resources")
-                                  / std::filesystem::path("shaders")).string().c_str();
-    FileSystem->Mount(physicalPath, "shaders");
-
     Rendering::ResultValue<Rendering::ShaderHandle> shaderRes = Rendering->ShaderCreate("shaders://Test.slang");
     if (!shaderRes.has_value()) return;
 
@@ -101,6 +103,24 @@ void Application::Run()
 
     Rendering::ResultValue<Rendering::PipelineHandle> pipelineRes = Rendering->PipelineCreate(graphicsParams);
     if (!pipelineRes.has_value()) return;
+
+    Rendering::ImageHandle image{}; {
+        auto imageFileRes = FileSystem->ReadFile("images://test.png");
+        if (!imageFileRes.has_value()) return;
+        auto imageRes = IO::Image::DecodeImage(imageFileRes.value());
+        if (!imageRes.has_value()) return;
+        IO::ImageData imageData = eastl::move(imageRes.value());
+
+        Rendering::ImageUsageFlags flags = Rendering::ImageUsageFlagBits::ShaderResource | Rendering::ImageUsageFlagBits::Upload;
+
+        auto gpuImageRes = Rendering->ImageCreate(Rendering::Size2D{imageData.Width, imageData.Height}, Rendering::Format::RGBA8_Srgb, flags);
+        if (!gpuImageRes.has_value()) return;
+        image = gpuImageRes.value();
+
+        Rendering::RenderError err = Rendering->ImageFillFromMemorySync(image, imageData.Data, Rendering::Format::RGBA8_Srgb);
+        if (err != Rendering::RenderError::Success) return;
+    }
+
 
     while (!OSSubsys->GetWindowManager()->IsWindowClosed(MainWindowHandle))
     {

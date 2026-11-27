@@ -12,10 +12,7 @@ struct Vertex {
 };
 
 struct TestStruct {
-    Vertex* pVertices;
-    uint count;
-    uint texture1;
-    uint sampler1;
+    TextureAccessor TestImage;
 };
 
 SHADER_NAMESPACE_CLOSE

@@ -40,9 +40,6 @@ public:
     [[nodiscard]] vk::Extent3D GetExtent() const {return Extent;}
     [[nodiscard]] vk::Format GetFormat() const {return Format;}
 
-    [[nodiscard]] vk::Result CopyFromMemory(const ByteView& Data, u64 Offset = 0);
-    [[nodiscard]] vk::Result CopyToMemory(ByteView& Data, u64 Offset = 0);
-
 private:
     Auto<VulkanCore*> Core{nullptr};
     Auto<vk::Image> Image{nullptr};

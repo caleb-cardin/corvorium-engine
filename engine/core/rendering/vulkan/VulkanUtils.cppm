@@ -3,6 +3,8 @@ module;
 
 #include "common/Assert.hpp"
 #include "common/Logging.hpp"
+#include "shaders/shared/Bindless.slangh"
+
 
 #include "EASTL/vector.h"
 
@@ -109,17 +111,17 @@ vk::Bool32 DebugCallback(
         [[fallthrough]];
     case vk::DebugUtilsMessageSeverityFlagBitsEXT::eVerbose:
     {
-        CRVM_LOG(VulkanLogger, kInfo, "{}", CallbackData->pMessage);
+        CRVM_LOG(VulkanLogger, kInfo, "Validation: {}", CallbackData->pMessage);
         break;
     }
     case vk::DebugUtilsMessageSeverityFlagBitsEXT::eWarning:
     {
-        CRVM_LOG(VulkanLogger, kWarning, "{}", CallbackData->pMessage);
+        CRVM_LOG(VulkanLogger, kWarning, "Validation: {}", CallbackData->pMessage);
         break;
     }
     case vk::DebugUtilsMessageSeverityFlagBitsEXT::eError:
     {
-        CRVM_LOG(VulkanLogger, kError, "{}", CallbackData->pMessage);
+        CRVM_LOG(VulkanLogger, kError, "Validation: {}", CallbackData->pMessage);
         break;
     }
     default: { break; }
@@ -159,8 +161,8 @@ inline vk::ImageUsageFlags ToVulkanType(ImageUsageFlags Flags)
     if (Flags & ImageUsageFlagBits::DepthStencilAttachment) outFlags |= vk::ImageUsageFlagBits::eDepthStencilAttachment;
     if (Flags & ImageUsageFlagBits::ShaderResource) outFlags |= vk::ImageUsageFlagBits::eSampled;
     if (Flags & ImageUsageFlagBits::Storage) outFlags |= vk::ImageUsageFlagBits::eStorage;
-    if (Flags & ImageUsageFlagBits::TransferDst) outFlags |= vk::ImageUsageFlagBits::eTransferDst;
-    if (Flags & ImageUsageFlagBits::TransferSrc) outFlags |= vk::ImageUsageFlagBits::eTransferSrc;
+    if (Flags & ImageUsageFlagBits::Readback) outFlags |= vk::ImageUsageFlagBits::eTransferSrc;
+    if (Flags & ImageUsageFlagBits::Upload) outFlags |= vk::ImageUsageFlagBits::eTransferDst;
     return outFlags;
 }
 
@@ -210,188 +212,80 @@ inline vk::ShaderStageFlagBits ToVulkanType(ShaderStageFlagBits StageFlagBit)
     }
 }
 
-inline vk::DescriptorType ToVulkanType(ShaderResourceType Type)
-{
-    switch (Type)
-    {
-    case ShaderResourceType::Texture:
-        return vk::DescriptorType::eStorageImage;
-    case ShaderResourceType::StorageTexture:
-        return vk::DescriptorType::eStorageImage;
-    case ShaderResourceType::Sampler:
-        return vk::DescriptorType::eSampler;
-    case ShaderResourceType::CombinedTextureSampler:
-        return vk::DescriptorType::eCombinedImageSampler;
-    case ShaderResourceType::AccelerationStructure:
-        return vk::DescriptorType::eAccelerationStructureKHR;
-    default:
-        break;
-    }
-    CRVM_ASSERT_MSG(false, "Unhandled ShaderResourceType");
-    return vk::DescriptorType::eSampler;
-}
-
 inline vk::Format ToVulkanType(Format InFormat)
 {
-    static constexpr vk::Format kFormats[] {
-        // S = 8
-        // C = 1
-        vk::Format::eR8Uint,
-        vk::Format::eR8Sint,
-        vk::Format::eR8Unorm,
-        vk::Format::eR8Snorm,
-        vk::Format::eR8Uscaled,
-        vk::Format::eR8Sscaled,
-        vk::Format::eUndefined,
-        // C = 2
-        vk::Format::eR8G8Uint,
-        vk::Format::eR8G8Sint,
-        vk::Format::eR8G8Unorm,
-        vk::Format::eR8G8Snorm,
-        vk::Format::eR8G8Uscaled,
-        vk::Format::eR8G8Sscaled,
-        vk::Format::eUndefined,
-        // C = 3
-        vk::Format::eR8G8B8Uint,
-        vk::Format::eR8G8B8Sint,
-        vk::Format::eR8G8B8Unorm,
-        vk::Format::eR8G8B8Snorm,
-        vk::Format::eR8G8B8Uscaled,
-        vk::Format::eR8G8B8Sscaled,
-        vk::Format::eUndefined,
-        // C = 4
-        vk::Format::eR8G8B8A8Uint,
-        vk::Format::eR8G8B8A8Sint,
-        vk::Format::eR8G8B8A8Unorm,
-        vk::Format::eR8G8B8A8Snorm,
-        vk::Format::eR8G8B8A8Uscaled,
-        vk::Format::eR8G8B8A8Sscaled,
-        vk::Format::eUndefined,
-
-        // S = 16
-        // C = 1
-        vk::Format::eR16Uint,
-        vk::Format::eR16Sint,
-        vk::Format::eR16Unorm,
-        vk::Format::eR16Snorm,
-        vk::Format::eR16Uscaled,
-        vk::Format::eR16Sscaled,
-        vk::Format::eR16Sfloat,
-        // C = 2
-        vk::Format::eR16G16Uint,
-        vk::Format::eR16G16Sint,
-        vk::Format::eR16G16Unorm,
-        vk::Format::eR16G16Snorm,
-        vk::Format::eR16G16Uscaled,
-        vk::Format::eR16G16Sscaled,
-        vk::Format::eR16G16Sfloat,
-        // C = 3
-        vk::Format::eR16G16B16Uint,
-        vk::Format::eR16G16B16Sint,
-        vk::Format::eR16G16B16Unorm,
-        vk::Format::eR16G16B16Snorm,
-        vk::Format::eR16G16B16Uscaled,
-        vk::Format::eR16G16B16Sscaled,
-        vk::Format::eR16G16B16Sfloat,
-        // C = 4
-        vk::Format::eR16G16B16A16Uint,
-        vk::Format::eR16G16B16A16Sint,
-        vk::Format::eR16G16B16A16Unorm,
-        vk::Format::eR16G16B16A16Snorm,
-        vk::Format::eR16G16B16A16Uscaled,
-        vk::Format::eR16G16B16A16Sscaled,
-        vk::Format::eR16G16B16A16Sfloat,
-
-        // S = 32
-        // C = 1
-        vk::Format::eR32Uint,
-        vk::Format::eR32Sint,
-        vk::Format::eUndefined,
-        vk::Format::eUndefined,
-        vk::Format::eUndefined,
-        vk::Format::eUndefined,
-        vk::Format::eR32Sfloat,
-        // C = 2
-        vk::Format::eR32G32Uint,
-        vk::Format::eR32G32Sint,
-        vk::Format::eUndefined,
-        vk::Format::eUndefined,
-        vk::Format::eUndefined,
-        vk::Format::eUndefined,
-        vk::Format::eR32G32Sfloat,
-        // C = 3
-        vk::Format::eR32G32B32Uint,
-        vk::Format::eR32G32B32Sint,
-        vk::Format::eUndefined,
-        vk::Format::eUndefined,
-        vk::Format::eUndefined,
-        vk::Format::eUndefined,
-        vk::Format::eR32G32B32Sfloat,
-        // C = 4
-        vk::Format::eR32G32B32A32Uint,
-        vk::Format::eR32G32B32A32Sint,
-        vk::Format::eUndefined,
-        vk::Format::eUndefined,
-        vk::Format::eUndefined,
-        vk::Format::eUndefined,
-        vk::Format::eR32G32B32A32Sfloat,
-
-        // S = 64
-        // C = 1
-        vk::Format::eR64Uint,
-        vk::Format::eR64Sint,
-        vk::Format::eUndefined,
-        vk::Format::eUndefined,
-        vk::Format::eUndefined,
-        vk::Format::eUndefined,
-        vk::Format::eR64Sfloat,
-        // C = 2
-        vk::Format::eR64G64Uint,
-        vk::Format::eR64G64Sint,
-        vk::Format::eUndefined,
-        vk::Format::eUndefined,
-        vk::Format::eUndefined,
-        vk::Format::eUndefined,
-        vk::Format::eR64G64Sfloat,
-        // C = 3
-        vk::Format::eR64G64B64Uint,
-        vk::Format::eR64G64B64Sint,
-        vk::Format::eUndefined,
-        vk::Format::eUndefined,
-        vk::Format::eUndefined,
-        vk::Format::eUndefined,
-        vk::Format::eR64G64B64Sfloat,
-        // C = 4
-        vk::Format::eR64G64B64A64Uint,
-        vk::Format::eR64G64B64A64Sint,
-        vk::Format::eUndefined,
-        vk::Format::eUndefined,
-        vk::Format::eUndefined,
-        vk::Format::eUndefined,
-        vk::Format::eR64G64B64A64Sfloat
-    };
-
-    // indexing :
-    // [0-28) (7 types * 4 counts) of 8 bit
-    // [28-56) (7 types * 4 counts) of 16 bit
-    // [56-68) (3 types * 4 counts) of 32 bit
-    // [68-80) (3 types * 4 counts) of 32 bit
-
-    static constexpr u8 kSizeBlockSize = 28;
-    static constexpr u8 kCountBlockSize = 7;
-    static constexpr u8 kTypeSizeDivisor = 8;
-
-    const u8 index = (kSizeBlockSize * ((eastl::underlying_type_t<Format::ComponentSize>(InFormat.Size) - 1) / kTypeSizeDivisor)) // size block offset
-             + (kCountBlockSize * (eastl::underlying_type_t<Format::ComponentCount>(InFormat.Count) - 1))
-             + (eastl::underlying_type_t<Format::ScalarType>(InFormat.Type));
-    return kFormats[index];
+    switch (InFormat)
+    {
+    case Format::Undefined:
+        return vk::Format::eUndefined;
+    case Format::R8_Unorm:
+        return vk::Format::eR8Unorm;
+    case Format::RG8_Unorm:
+        return vk::Format::eR8G8Unorm;
+    case Format::RGBA8_Unorm:
+        return vk::Format::eR8G8B8A8Unorm;
+    case Format::BGRA8_Unorm:
+        return vk::Format::eB8G8R8A8Unorm;
+    case Format::R8_Srgb:
+        return vk::Format::eR8Srgb;
+    case Format::RG8_Srgb:
+        return vk::Format::eR8G8Srgb;
+    case Format::RGBA8_Srgb:
+        return vk::Format::eR8G8B8A8Srgb;
+    case Format::BGRA8_Srgb:
+        return vk::Format::eB8G8R8A8Srgb;
+    case Format::R16_Sfloat:
+        return vk::Format::eR16Sfloat;
+    case Format::RG16_Sfloat:
+        return vk::Format::eR16G16Sfloat;
+    case Format::RGBA16_Sfloat:
+        return vk::Format::eR16G16B16A16Sfloat;
+    case Format::R32_Sfloat:
+        return vk::Format::eR32Sfloat;
+    case Format::RG32_Sfloat:
+        return vk::Format::eR32G32Sfloat;
+    case Format::RGB32_Sfloat:
+        return vk::Format::eR32G32B32Sfloat;
+    case Format::RGBA32_Sfloat:
+        return vk::Format::eR32G32B32A32Sfloat;
+    case Format::R32_Uint:
+        return vk::Format::eR32Uint;
+    case Format::RG32_Uint:
+        return vk::Format::eR32G32Uint;
+    case Format::RGB32_Uint:
+        return vk::Format::eR32G32B32Uint;
+    case Format::RGBA32_Uint:
+        return vk::Format::eR32G32B32A32Uint;
+    case Format::D32_Sfloat:
+        return vk::Format::eD32Sfloat;
+    case Format::D24_Unorm_S8Uint:
+        return vk::Format::eD24UnormS8Uint;
+    default:
+        CRVM_ASSERT_MSG(false, "Unsupported Format");
+        return vk::Format::eUndefined;
+    }
 }
 
-// ==================================================================
-// Utility
-// ==================================================================
+const char* ToString(Shader::BindlessResourceType Type)
+{
+    switch (Type) {
+    case Shader::BindlessResourceType::Texture2D:
+        return "Texture2D";
+    case Shader::BindlessResourceType::StorageTexture2D:
+        return "StorageTexture2D";
+    case Shader::BindlessResourceType::Texture3D:
+        return "Texture3D";
+    case Shader::BindlessResourceType::TextureCube:
+        return "TextureCube";
+    case Shader::BindlessResourceType::Sampler:
+        return "Sampler";
+    case Shader::BindlessResourceType::SamplerComp:
+        return "SamplerComp";
+    default:
+        CRVM_ASSERT_MSG(false, "Unexpected shader resource type.");
+        return "";
+    }
 
-inline vk::DeviceSize GetExtentTotal(vk::Extent2D Extent) { return Extent.width * Extent.height; }
-inline vk::DeviceSize GetExtentTotal(vk::Extent3D Extent) { return Extent.width * Extent.height * Extent.depth; }
+}
 }
 }

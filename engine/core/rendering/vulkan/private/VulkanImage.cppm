@@ -85,7 +85,15 @@ ResultValue<VulkanImage> VulkanImage::Create(const ImageCreateParams& Params)
     viewInfo.format = Params.Format;
     viewInfo.components = vk::ComponentMapping{};
 
-    viewInfo.subresourceRange.aspectMask = vk::ImageAspectFlagBits::eDepth | vk::ImageAspectFlagBits::eStencil;
+    if (Params.Usage & vk::ImageUsageFlagBits::eDepthStencilAttachment)
+    {
+        viewInfo.subresourceRange.aspectMask = vk::ImageAspectFlagBits::eDepth | vk::ImageAspectFlagBits::eStencil;
+    }
+    else
+    {
+        viewInfo.subresourceRange.aspectMask = vk::ImageAspectFlagBits::eColor;
+    }
+
     viewInfo.subresourceRange.baseMipLevel = 0u;
     viewInfo.subresourceRange.levelCount = 1u;
     viewInfo.subresourceRange.baseArrayLayer = 0u;
@@ -124,28 +132,5 @@ VulkanImage::~VulkanImage()
         VmaAllocator allocator = Core->GetAllocator();
         vmaDestroyImage(allocator, Image.Native(), Allocation);
     }
-}
-
-vk::Result VulkanImage::CopyFromMemory(const ByteView& Data, const u64 Offset)
-{
-    const auto imgBufferSize = Util::GetExtentTotal(Extent);
-    const vk::DeviceSize memSize = Data.size_bytes();
-    CRVM_LOG_RETURN_IF((imgBufferSize - Offset) < memSize,
-                       vk::Result::eErrorUnknown,
-                       VulkanLogger,
-                       kError,
-                       "Attempted to fill image outside image bounds.");
-    return vk::Result{vmaCopyMemoryToAllocation(Core->GetAllocator(), Data.data(), Allocation, AllocationOffset + Offset, memSize)};
-}
-
-vk::Result VulkanImage::CopyToMemory(ByteView& Data, const u64 Offset)
-{
-    const auto imgBufferSize = Util::GetExtentTotal(Extent);
-    CRVM_LOG_RETURN_IF((imgBufferSize - Offset) < Data.size_bytes(),
-                       vk::Result::eErrorUnknown,
-                       VulkanLogger,
-                       kError,
-                       "Attempted to read image outside image bounds.");
-    return vk::Result{vmaCopyAllocationToMemory(Core->GetAllocator(), Allocation, AllocationOffset + Offset, (void*)Data.data(), Data.size_bytes())};
 }
 }

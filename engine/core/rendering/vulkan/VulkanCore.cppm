@@ -2,6 +2,7 @@
 module;
 
 #include "EASTL/bitset.h"
+#include "EASTL/fixed_hash_set.h"
 #include "EASTL/hash_map.h"
 #include "EASTL/vector_map.h"
 #include "EASTL/string.h"
@@ -27,23 +28,21 @@ struct VulkanConfig {
         u32 SamplerCount{};
     } Bindless{};
     struct EnabledDeviceExtensions {
-        static constexpr u32 kMaxExtensions{32};
-        bool IsEnabled(const char* ExtName) const
+        static constexpr u32 kMaxExtensions{30};
+        bool IsEnabled(eastl::string_view ExtName) const
         {
-            return eastl::find_if(Names.begin(), Names.end(),
-                [&ExtName](const char* Name) {return std::strcmp(Name, ExtName) == 0;});
+            return Names.contains(ExtName);
         }
     private:
         friend class VulkanCore;
-        eastl::fixed_vector<const char*, kMaxExtensions> Names{};
+        eastl::fixed_hash_set<eastl::string_view, kMaxExtensions, kMaxExtensions + 1, false> Names{};
     } DeviceExtensions;
     struct EnabledDeviceFeatures {
-        bool IsEnabled(Features::Features Feature) {return EnabledBits[static_cast<u32>(Feature)];}
+        bool IsEnabled(Features::Features Feature) const {return EnabledBits[static_cast<u32>(Feature)];}
     private:
         friend class VulkanCore;
         eastl::bitset<static_cast<u32>(Features::Features::FEATURES_COUNT)> EnabledBits{};
-    };
-    EnabledDeviceFeatures DeviceFeatures{};
+    } DeviceFeatures{};
 };
 
 class VulkanCore final : public IRenderCore {
@@ -73,8 +72,7 @@ public:
 
     [[nodiscard]] inline ResultValue<ImageHandle> ImageCreate(Size2D Size, Format Format, ImageUsageFlags Usage) override;
     [[nodiscard]] ResultValue<ImageHandle> ImageCreate(Size3D Size, Format Format, ImageUsageFlags Usage) override;
-    [[nodiscard]] RenderError ImageFillFromMemory(ImageHandle Image, void* Data, Format DataFormat, u64 Size, u64 Offset) override;
-    [[nodiscard]] RenderError ImageFillFromMemory(ImageHandle Image, eastl::span<Color> Colors, u64 Offset) override;
+    [[nodiscard]] RenderError ImageFillFromMemorySync(ImageHandle Image, ByteView Data, Format DataFormat) override;
 
     // ==================================================================
     // VulkanCore methods
@@ -85,6 +83,7 @@ public:
     [[nodiscard]] vk::Device GetDevice() const { return Device; }
     [[nodiscard]] VmaAllocator GetAllocator() const { return Allocator; }
     [[nodiscard]] const VulkanConfig& GetConfig() const {return Config;}
+    [[nodiscard]] VulkanResourceManager* GetResourceManager() const {return ResourceManager.get();}
 
     [[nodiscard]] const Util::SurfaceInfo& GetSurfaceInfo() const { return SurfaceInfo; };
 
@@ -110,13 +109,11 @@ private:
     Util::SurfaceInfo SurfaceInfo{};
     eastl::vector_map<OS::WindowHandle, VulkanSwapchain> Swapchains{};
 
-    BindlessResources BindlessRes{};
+    eastl::unique_ptr<VulkanResourceManager> ResourceManager{};
 
     eastl::unique_ptr<VulkanShaderCache> ShaderCache{};
 
     eastl::hash_map<PipelineHandle, VulkanPipeline, HandleHash> Pipelines{};
-    //eastl::hash_map<BufferHandle, VulkanBuffer, HandleHash> Buffers{}; TODO : Vulkan buffer
-    eastl::hash_map<ImageHandle, VulkanImage, HandleHash> Images{};
 
     [[nodiscard]] bool InitInstance();
     [[nodiscard]] bool SelectPhysicalDevice();

@@ -65,6 +65,10 @@ ResultValue<CompileContext> ShaderCompiler::CreateCompileContext(const Environme
     optimizationEntry.name = slang::CompilerOptionName::Optimization;
     optimizationEntry.value.intValue0 = ToSlangType(EnvSettings.Optimization);
 
+    slang::CompilerOptionEntry& scalarLayoutEntry = compilerOptions.emplace_back();
+    scalarLayoutEntry.name = slang::CompilerOptionName::GLSLForceScalarLayout;
+    scalarLayoutEntry.value.intValue0 = 1;
+
     sessionDesc.compilerOptionEntryCount = static_cast<u32>(compilerOptions.size());
     sessionDesc.compilerOptionEntries = compilerOptions.data();
 

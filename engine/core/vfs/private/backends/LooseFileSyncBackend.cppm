@@ -34,7 +34,7 @@ ResultValue<ByteArray> LooseFileSyncBackend::ReadFile(const PhysicalPath& Path) 
     const std::filesystem::path path{Path.c_str()};
 
     std::ifstream file;
-    file.open(path, std::ios::in | std::ios::binary);
+    file.open(path, std::ios::in | std::ios::binary | std::ios::ate);
 
     CRVM_LOG_RETURN_IF(!file.is_open(),
                        ResultError(FileError::InternalError),

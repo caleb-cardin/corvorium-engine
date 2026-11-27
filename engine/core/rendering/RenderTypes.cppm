@@ -1,15 +1,17 @@
 // Copyright © 2026 Caleb Cardin. All rights reserved.
 module;
 #include "CorvoriumApi.h"
-
 #include "common/FlagTypeMacro.hpp"
+
 #include "EASTL/string.h"
 export module Rendering:Types;
 import RenderingCommon;
 import ResultValue;
 import CommonTypes;
+export import Flags;
 
-namespace Corvorium::Rendering {
+namespace Corvorium {
+namespace Rendering {
 export enum class RenderError {
     Success = 0,
     InitializationFailed,
@@ -76,4 +78,14 @@ export struct GraphicsPipelineCreateParams {
     DepthTestType DepthTest;
     ColorBlendType ColorBlend;
 };
+
+export enum class SamplerPreset : u8 {
+    LinearClamp,
+    LinearWrap,
+    NearestClamp,
+    NearestWrap,
+    Anisotropic,
+    ShadowCompare
+};
+}
 }

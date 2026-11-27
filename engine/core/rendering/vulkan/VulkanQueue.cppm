@@ -56,6 +56,8 @@ public:
         return Queue.presentKHR(Info);
     }
 
+    u32 GetFamily() const {return Family;}
+
 private:
     friend class QueueManager;
     vk::Queue Queue{};
