@@ -18,6 +18,8 @@ enum class KeyStateFlagBits : u8 {
     ActiveMask = Pressed | Released
 };
 
+DECLARE_FLAG_TYPE_EXPORT(KeyStateFlags, KeyStateFlagBits, OS)
+
 enum class Key : u8 {
     A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X, Y, Z,
     Space,
@@ -97,6 +99,8 @@ enum class KeyModFlagBits : u8 {
     NumLock FLAG_BIT(5),
 };
 
+DECLARE_FLAG_TYPE_EXPORT(KeyModFlags, KeyModFlagBits, OS)
+
 enum class MouseButton : u8 {
     Mb1,
     Mb2,
@@ -151,12 +155,9 @@ enum class GamepadAxis : u8 {
     RightTrigger,
     COUNT,
 };
-}
 
-DECLARE_FLAG_TYPE_NS(KeyStateFlags, OS::KeyStateFlagBits, OS)
-DECLARE_FLAG_TYPE_NS(KeyModFlags, OS::KeyModFlagBits, OS)
 
-namespace OS {
+
 
 inline bool WasUpdated(KeyStateFlags OldState, KeyStateFlags NewState)
 {

@@ -12,7 +12,8 @@ import OS;
 
 using namespace Corvorium::FileSystem;
 
-namespace Corvorium::VFS {
+namespace Corvorium {
+namespace VFS {
 export using ByteArray = eastl::vector<u8>;
 export using VirtualPath = eastl::string;
 export using PhysicalPath = eastl::string;
@@ -23,6 +24,8 @@ export enum class MountFlagBits : u8 {
     Read = 0x1 << 0,
     Write = 0x1 << 1
 };
+
+DECLARE_FLAG_TYPE_EXPORT(MountFlags, MountFlagBits, VFS);
 
 // Assets : TODO Move to some asset reg module
 
@@ -89,12 +92,6 @@ const char* ToCStr(const FileError Error)
         return "Unknown";
     }
 }
-}
-
-namespace Corvorium {
-DECLARE_FLAG_TYPE_NS(MountFlags, VFS::MountFlagBits, VFS);
-
-namespace VFS {
 class IVFSBackend;
 
 struct VirtualPathInfo {

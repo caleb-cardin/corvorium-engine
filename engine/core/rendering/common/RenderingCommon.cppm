@@ -7,7 +7,7 @@ module;
 #include "EASTL/string.h"
 export module RenderingCommon;
 import CommonTypes;
-import Flags;
+export import Flags;
 
 export import :Primitives;
 
@@ -37,7 +37,7 @@ export enum class ImageUsageFlagBits : u8 {
 };
 }
 
-DECLARE_FLAG_TYPE_NS(ImageUsageFlags, Rendering::ImageUsageFlagBits, Rendering);
+DECLARE_FLAG_TYPE_EXPORT(ImageUsageFlags, ImageUsageFlagBits, Rendering);
 
 namespace Rendering {
 export enum class ShaderStageFlagBits : u16 {

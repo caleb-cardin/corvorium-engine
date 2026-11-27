@@ -29,7 +29,7 @@ export constexpr auto kWarning = LogLevelBits::Warning;
 export constexpr auto kError = LogLevelBits::Error;
 export constexpr auto kCritical = LogLevelBits::Critical;
 
-DECLARE_FLAG_TYPE_PRIVATE(LogLevel, LogLevelBits)
+DECLARE_FLAG_TYPE_EXPORT_TL(LogLevel, LogLevelBits)
 
 namespace Log {
 export class CRVM_API Logger {
