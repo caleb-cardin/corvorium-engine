@@ -20,12 +20,11 @@ target_compile_definitions(glm
 set(MI_BUILD_TESTS OFF)
 add_subdirectory(mimalloc)
 
-
 add_subdirectory(spdlog)
+add_subdirectory(stb)
 add_subdirectory(vma)
 
 set(CMAKE_MESSAGE_LOG_LEVEL _saved_message_log_level)
-
 
 # TEST
 add_library(ImGuiTestLib)
