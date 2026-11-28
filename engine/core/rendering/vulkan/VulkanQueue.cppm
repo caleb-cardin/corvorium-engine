@@ -2,6 +2,7 @@
 module;
 #include "common/Assert.hpp"
 #include "common/Logging.hpp"
+#include "common/FlagTypeMacro.hpp"
 
 #include "EASTL/vector.h"
 #include "EASTL/array.h"
@@ -11,28 +12,30 @@ module Rendering:VulkanQueue;
 import :Types;
 import :VulkanUtils;
 import TypeDefs;
+import Flags;
 
 import std;
 import vulkan;
 
-namespace Corvorium::Rendering::Vulkan {
-enum class QueueSharing : u8 {
-    Exclusive,
-    Shared
-};
-
-vk::SharingMode ToVulkanType(QueueSharing Sharing)
-{
-    return Sharing == QueueSharing::Exclusive ? vk::SharingMode::eExclusive : vk::SharingMode::eConcurrent;
-}
+namespace Corvorium {
+namespace Rendering::Vulkan {
 
 enum class QueueRole : u8 {
-    Graphics,
+    Graphics ,
     Compute,
     Transfer,
     Present,
-    QUEUE_ROLE_COUNT
+    COUNT
 };
+
+enum class QueueRoleFlagBits : u8 {
+    Graphics FLAG_BIT(0),
+    Compute FLAG_BIT(1),
+    Transfer FLAG_BIT(2),
+    Present FLAG_BIT(3)
+};
+
+DECLARE_FLAG_TYPE_PRIVATE(QueueRoleFlags, QueueRoleFlagBits, Rendering::Vulkan);
 
 class VulkanQueue {
 public:
@@ -56,18 +59,22 @@ public:
         return Queue.presentKHR(Info);
     }
 
+    QueueRoleFlags GetRoleFlags() const {return RoleFlags;}
+
     u32 GetFamily() const {return Family;}
+    u32 GetIndex() const {return Index;}
 
 private:
     friend class QueueManager;
     vk::Queue Queue{};
+    QueueRoleFlags RoleFlags{};
     u32 Family;
     u32 Index;
     std::mutex Mutex{};
 };
 
 class QueueManager {
-    static constexpr u32 kRoleCount = static_cast<u32>(QueueRole::QUEUE_ROLE_COUNT);
+    static constexpr u32 kRoleCount = static_cast<u32>(QueueRole::COUNT);
 
 public:
     QueueManager() = default;
@@ -97,15 +104,21 @@ public:
         return Roles[u32(Role)];
     }
 
-    u32 GetFamily(QueueRole Role) const
+    VulkanQueue* Get(QueueRoleFlags Flags) const
+    {
+        for (auto* queue : Roles)
+        {
+            if (!queue) continue;
+            const QueueRoleFlags qf = queue->GetRoleFlags();
+            if ((qf & Flags) == Flags) return queue;
+        }
+        return nullptr;
+    }
+
+    u32 GetFamily(QueueRoleFlags Role) const
     {
         CRVM_ASSERT(Bound);
         return Roles[u32(Role)]->Family;
-    }
-
-    QueueSharing GetSharing(QueueRole Lhs, QueueRole Rhs) const
-    {
-        return Roles[u32(Lhs)]->Family == Roles[u32(Rhs)]->Family ? QueueSharing::Exclusive : QueueSharing::Shared;
     }
 
 private:
@@ -113,4 +126,5 @@ private:
     eastl::array<VulkanQueue*, kRoleCount> Roles{};
     bool Bound{false};
 };
+}
 }
