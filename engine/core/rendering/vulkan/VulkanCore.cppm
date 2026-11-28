@@ -1,6 +1,8 @@
 // Copyright © 2026 Caleb Cardin. All rights reserved.
 module;
 
+#include "shaders/shared/SharedDef.slangh"
+
 #include "EASTL/bitset.h"
 #include "EASTL/fixed_hash_set.h"
 #include "EASTL/hash_map.h"
@@ -8,13 +10,14 @@ module;
 #include "EASTL/string.h"
 
 #include "vma/vk_mem_alloc.h"
-export module Rendering:VulkanCore;
+module Rendering:VulkanCore;
 import vulkan;
 import :RenderCore;
+import :VulkanBuffer;
 import :VulkanSwapchain;
 import :VulkanPipeline;
 import :VulkanQueue;
-import :VulkanResourceManager;
+import :VulkanBindlessManager;
 import :VulkanShaderCache;
 
 namespace Corvorium::Rendering::Vulkan {
@@ -70,9 +73,13 @@ public:
 
     [[nodiscard]] ResultValue<PipelineHandle> PipelineCreate(const GraphicsPipelineCreateParams& Params) override;
 
-    [[nodiscard]] inline ResultValue<ImageHandle> ImageCreate(Size2D Size, Format Format, ImageUsageFlags Usage) override;
+    [[nodiscard]] ResultValue<ImageHandle> ImageCreate(Size2D Size, Format Format, ImageUsageFlags Usage) override;
     [[nodiscard]] ResultValue<ImageHandle> ImageCreate(Size3D Size, Format Format, ImageUsageFlags Usage) override;
+    void ImageDestroy(ImageHandle Image) override;
     [[nodiscard]] RenderError ImageFillFromMemorySync(ImageHandle Image, ByteView Data, Format DataFormat) override;
+
+    [[nodiscard]] ResultValue<Shader::TextureAccessor> CreateAccessorData(ImageHandle Image, SamplerPreset Sampler) override;
+    void TEST_Test2ShaderInfo(ImageHandle Image, SamplerPreset Sampler) override;
 
     // ==================================================================
     // VulkanCore methods
@@ -82,12 +89,15 @@ public:
     [[nodiscard]] vk::PhysicalDevice GetPhysicalDevice() const { return PhysicalDevice; }
     [[nodiscard]] vk::Device GetDevice() const { return Device; }
     [[nodiscard]] VmaAllocator GetAllocator() const { return Allocator; }
+
     [[nodiscard]] const VulkanConfig& GetConfig() const {return Config;}
-    [[nodiscard]] VulkanResourceManager* GetResourceManager() const {return ResourceManager.get();}
+    [[nodiscard]] VulkanBindlessManager* GetBindlessManager() const {return BindlessManager.get();}
 
     [[nodiscard]] const Util::SurfaceInfo& GetSurfaceInfo() const { return SurfaceInfo; };
 
     [[nodiscard]] const VulkanPipeline* FindPipeline(PipelineHandle Pipeline);
+
+    void* TEST_Test2GetDrawDataDeviceAddr() const;
 
 private:
     Event::GlobalEventBus* EventBus{nullptr};
@@ -109,11 +119,14 @@ private:
     Util::SurfaceInfo SurfaceInfo{};
     eastl::vector_map<OS::WindowHandle, VulkanSwapchain> Swapchains{};
 
-    eastl::unique_ptr<VulkanResourceManager> ResourceManager{};
+    eastl::unique_ptr<VulkanBindlessManager> BindlessManager{};
 
     eastl::unique_ptr<VulkanShaderCache> ShaderCache{};
 
     eastl::hash_map<PipelineHandle, VulkanPipeline, HandleHash> Pipelines{};
+
+    // TEMP testing - only support minimal shader parameters for a single shader of TestStruct.h data. More will come after buffer rework.
+    eastl::unique_ptr<VulkanBuffer> DrawData{};
 
     [[nodiscard]] bool InitInstance();
     [[nodiscard]] bool SelectPhysicalDevice();

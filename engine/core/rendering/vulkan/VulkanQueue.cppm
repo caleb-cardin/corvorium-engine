@@ -7,7 +7,7 @@ module;
 #include "EASTL/array.h"
 #include "EASTL/fixed_vector.h"
 #include "EASTL/unique_ptr.h"
-export module Rendering:VulkanQueue;
+module Rendering:VulkanQueue;
 import :Types;
 import :VulkanUtils;
 import TypeDefs;

@@ -3,10 +3,12 @@ module;
 #include "common/Assert.hpp"
 #include "common/Logging.hpp"
 
+#include "shaders/shared/SharedDef.slangh"
+
 module Rendering:VulkanCommandBuffer;
 import vulkan;
 import :VulkanCore;
-import :VulkanResourceManager;
+import :VulkanBindlessManager;
 import :VulkanSwapchain;
 import :Types;
 
@@ -39,14 +41,14 @@ public:
         vk::Result res = CmdBuf.begin(info);
         CRVM_LOG_IF(res != vk::Result::eSuccess, VulkanLogger, kError, "Failed to begin command recording");
 
-        auto* resMngr = Core->GetResourceManager();
-        vk::DescriptorSet ds = resMngr->GetDescriptorSet();
+        auto* bindlessMngr = Core->GetBindlessManager();
+        vk::DescriptorSet ds = bindlessMngr->GetDescriptorSet();
         vk::BindDescriptorSetsInfo bindInfo;
         bindInfo.stageFlags = vk::ShaderStageFlagBits::eAll;
         bindInfo.firstSet = 0;
         bindInfo.descriptorSetCount = 1;
         bindInfo.pDescriptorSets = &ds;
-        bindInfo.layout = resMngr->GetPipelineLayout();
+        bindInfo.layout = bindlessMngr->GetPipelineLayout();
         CmdBuf.bindDescriptorSets2(bindInfo);
         return true;
     }
@@ -89,6 +91,17 @@ public:
     void TESTING_DrawTriangle()
     {
         CmdBuf.draw(3, 1, 0, 0);
+    }
+
+    void TESTING_DrawTexturedTriangle()
+    {
+        void* pDraw = Core->TEST_Test2GetDrawDataDeviceAddr();
+        Shader::PushData pd{};
+        pd.pFrame = nullptr;
+        pd.pDraw = pDraw;
+        CmdBuf.pushConstants(Core->GetBindlessManager()->GetPipelineLayout(), vk::ShaderStageFlagBits::eAll, 0, sizeof(Shader::PushData), &pd);
+
+        CmdBuf.draw(6, 1, 0, 0);
     }
 
     void DrawMesh(MeshHandle Mesh) const

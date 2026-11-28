@@ -26,6 +26,7 @@ public:
     void BeginRendering() const;
     void BindGraphicsPipeline(PipelineHandle Pipeline) const;
     void TESTING_DrawTriangle() const;
+    void TESTING_DrawTexturedTriangle() const;
     void DrawMesh(MeshHandle Mesh) const;
     void EndRendering() const;
     [[nodiscard]] bool End() const;

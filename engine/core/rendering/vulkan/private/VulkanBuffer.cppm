@@ -17,6 +17,8 @@ ResultValue<VulkanBuffer> VulkanBuffer::Create(const BufferCreateParams& Params)
 {
     CRVM_ASSERT(Params.Core);
 
+    // TODO: Buffer rework, this is all a bandaid
+
     vk::BufferCreateInfo info{};
     info.size = Params.SizeBytes;
     info.usage = Params.Usage;
@@ -30,6 +32,11 @@ ResultValue<VulkanBuffer> VulkanBuffer::Create(const BufferCreateParams& Params)
     {
         allocCreateInfo.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT;
         allocCreateInfo.usage = VMA_MEMORY_USAGE_AUTO_PREFER_HOST;
+    }
+    else if (Params.Access == BufferAccess::Bindless)
+    {
+        allocCreateInfo.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT;
+        allocCreateInfo.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE;
     }
     allocCreateInfo.requiredFlags = 0;
     allocCreateInfo.preferredFlags = 0;
@@ -65,7 +72,8 @@ ResultValue<VulkanBuffer> VulkanBuffer::Create(const BufferCreateParams& Params)
     newBuffer.Allocation = allocation;
 
     newBuffer.MappedMemory = allocationInfo.pMappedData ? allocationInfo.pMappedData : nullptr;
-    //newBuffer.DeviceAddress = Params.Core->GetDevice().getBufferAddress(&addressInfo);
+    if (Params.Usage & vk::BufferUsageFlagBits::eShaderDeviceAddress)
+        newBuffer.DeviceAddress = Params.Core->GetDevice().getBufferAddress(&addressInfo);
 
     newBuffer.Offset = allocationInfo.offset;
     newBuffer.Size = Params.SizeBytes;

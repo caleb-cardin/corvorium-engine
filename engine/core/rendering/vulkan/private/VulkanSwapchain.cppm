@@ -327,6 +327,10 @@ vk::Result VulkanSwapchain::WaitForFence() const
     vk::Device device = Core->GetDevice();
     vk::Result res = device.waitForFences(1, &InFlightFences[CurrentFrame], true, kMaxTimeout);
     CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, res, VulkanLogger, kError, "Failed to wait for swapchain fences.");
+
+    auto* bindlessMngr = Core->GetBindlessManager();
+    bindlessMngr->NotifyFrameCompleted(CurrentFrame);
+
     return vk::Result::eSuccess;
 }
 

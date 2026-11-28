@@ -77,6 +77,9 @@ Application::Application(eastl::string&& AppName)
     params.FileProvider = FileSystem.get();
 
     params.ShaderIncludePaths.emplace_back("shaders://");
+    params.ShaderIncludePaths.emplace_back("shaders://include");
+    params.ShaderIncludePaths.emplace_back("shaders://include/shaders");
+    params.ShaderIncludePaths.emplace_back("shaders://include/shaders/shared");
     if (Rendering->Initialize(params) != Rendering::RenderError::Success)
     {
         return;
@@ -92,7 +95,7 @@ bool Application::IsInitialized() const
 
 void Application::Run()
 {
-    Rendering::ResultValue<Rendering::ShaderHandle> shaderRes = Rendering->ShaderCreate("shaders://Test.slang");
+    Rendering::ResultValue<Rendering::ShaderHandle> shaderRes = Rendering->ShaderCreate("shaders://Test2.slang");
     if (!shaderRes.has_value()) return;
 
     Rendering::GraphicsPipelineCreateParams graphicsParams{};
@@ -105,7 +108,7 @@ void Application::Run()
     if (!pipelineRes.has_value()) return;
 
     Rendering::ImageHandle image{}; {
-        auto imageFileRes = FileSystem->ReadFile("images://test.png");
+        auto imageFileRes = FileSystem->ReadFile("images://test2.png");
         if (!imageFileRes.has_value()) return;
         auto imageRes = IO::Image::DecodeImage(imageFileRes.value());
         if (!imageRes.has_value()) return;
@@ -121,6 +124,7 @@ void Application::Run()
         if (err != Rendering::RenderError::Success) return;
     }
 
+    Rendering->TEST_Test2ShaderInfo(image, Rendering::SamplerPreset::LinearClamp);
 
     while (!OSSubsys->GetWindowManager()->IsWindowClosed(MainWindowHandle))
     {
@@ -134,7 +138,7 @@ void Application::Run()
             {
                 cb->BeginRendering();
                 cb->BindGraphicsPipeline(pipelineRes.value());
-                cb->TESTING_DrawTriangle();
+                cb->TESTING_DrawTexturedTriangle();
                 cb->EndRendering();
                 bool success = cb->End();
                 CRVM_ASSERT(success);

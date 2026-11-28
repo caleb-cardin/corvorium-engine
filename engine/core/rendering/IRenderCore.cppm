@@ -1,5 +1,7 @@
 // Copyright © 2026 Caleb Cardin. All rights reserved.
 module;
+#include "shaders/shared/SharedDef.slangh"
+
 #include "EASTL/unique_ptr.h"
 #include "EASTL/string.h"
 #include "EASTL/span.h"
@@ -50,8 +52,12 @@ public:
     // Images
     [[nodiscard]] virtual ResultValue<ImageHandle> ImageCreate(Size2D Size, Format Format, ImageUsageFlags Usage) = 0;
     [[nodiscard]] virtual ResultValue<ImageHandle> ImageCreate(Size3D Size, Format Format, ImageUsageFlags Usage) = 0;
+    virtual void ImageDestroy(ImageHandle Image) = 0;
 
     [[nodiscard]] virtual RenderError ImageFillFromMemorySync(ImageHandle Image, ByteView Data, Format DataFormat) = 0;
+    [[nodiscard]] virtual ResultValue<Shader::TextureAccessor> CreateAccessorData(ImageHandle Image, SamplerPreset Sampler) = 0;
+
+    virtual void TEST_Test2ShaderInfo(ImageHandle Image, SamplerPreset Sampler) = 0;
 
 };
 }

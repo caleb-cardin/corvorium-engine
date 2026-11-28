@@ -126,14 +126,13 @@ ResultValue<BindlessShaderReflection> CompileContext::BindlessReflect(Slang::Com
         {
         case slang::ParameterCategory::DescriptorTableSlot:
         {
-            u32 set = static_cast<u32>(varLayout->getOffset(slang::ParameterCategory::DescriptorTableSlot));
-            u32 binding = static_cast<u32>(varLayout->getBindingSpace(slang::ParameterCategory::DescriptorTableSlot));
+            u32 binding = static_cast<u32>(varLayout->getOffset(slang::ParameterCategory::DescriptorTableSlot));
+            u32 set = static_cast<u32>(varLayout->getBindingSpace(slang::ParameterCategory::DescriptorTableSlot));
             CRVM_LOG_CONTINUE_IF(typeLayout->getKind() != slang::TypeReflection::Kind::Array,
                                  ShaderCompilerLogger,
                                  kError,
                                  "Unexpected bindless global is not an array: {}",
                                  name);
-
 
             CRVM_LOG_CONTINUE_IF(typeLayout->getElementCount() != SLANG_UNBOUNDED_SIZE,
                                  ShaderCompilerLogger,

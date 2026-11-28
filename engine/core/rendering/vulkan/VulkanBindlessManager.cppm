@@ -10,7 +10,7 @@ module;
 #include "EASTL/hash_map.h"
 #include "EASTL/vector_map.h"
 #include "EASTL/vector.h"
-export module Rendering:VulkanResourceManager;
+module Rendering:VulkanBindlessManager;
 import :Types;
 import :VulkanImage;
 import :VulkanUtils;
@@ -20,22 +20,23 @@ import vulkan;
 
 namespace Corvorium::Rendering::Vulkan {
 class VulkanCore;
+class VulkanBuffer;
 
 enum class BindlessAccess : u8 {
     Sampled,
     Storage
 };
 
-class VulkanResourceManager {
+class VulkanBindlessManager {
     inline static constexpr u32 kInvalidIndex = ~0ul;
 public:
-    static ResultValue<VulkanResourceManager> Create(VulkanCore* Core);
+    static ResultValue<VulkanBindlessManager> Create(VulkanCore* Core);
 
-    ~VulkanResourceManager();
-    VulkanResourceManager(const VulkanResourceManager&) = delete;
-    VulkanResourceManager& operator=(const VulkanResourceManager&) = delete;
-    VulkanResourceManager(VulkanResourceManager&&) noexcept = default;
-    VulkanResourceManager& operator=(VulkanResourceManager&&) noexcept = default;
+    ~VulkanBindlessManager();
+    VulkanBindlessManager(const VulkanBindlessManager&) = delete;
+    VulkanBindlessManager& operator=(const VulkanBindlessManager&) = delete;
+    VulkanBindlessManager(VulkanBindlessManager&&) noexcept = default;
+    VulkanBindlessManager& operator=(VulkanBindlessManager&&) noexcept = default;
 
     [[nodiscard]] vk::DescriptorSet GetDescriptorSet() const {return DescriptorSet;}
     [[nodiscard]] vk::DescriptorSetLayout GetDescriptorSetLayout() const {return DescriptorSetLayout;}
@@ -45,7 +46,8 @@ public:
     void DestroyImage(ImageHandle Image);
 
     [[nodiscard]] VulkanImage* GetImage(ImageHandle Image);
-    [[nodiscard]] u32 GetBindlessIndex(ImageHandle Image, BindlessAccess Access);
+    [[nodiscard]] u32 GetBindlessImageIndex(ImageHandle Image, BindlessAccess Access);
+    [[nodiscard]] u32 GetBindlessSamplerIndex(SamplerPreset Sampler);
 
     void NotifyFrameCompleted(u32 FrameIndex);
     void UpdateAndFlushDescriptors();
@@ -127,7 +129,7 @@ private:
 
     [[nodiscard]] BindlessSlot RegisterTexture(Shader::BindlessResourceType Type, vk::ImageView View, vk::ImageLayout Layout);
 
-    VulkanResourceManager() = default;
+    VulkanBindlessManager() = default;
 };
 
 }

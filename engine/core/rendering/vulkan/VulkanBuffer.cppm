@@ -19,6 +19,7 @@ class VulkanCore;
 
 enum class BufferAccess {
     Staging,
+    Bindless
 };
 
 struct BufferCreateParams {

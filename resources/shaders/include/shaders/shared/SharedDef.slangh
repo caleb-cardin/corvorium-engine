@@ -27,6 +27,9 @@ struct DevicePtr {
     DevicePtr(T* Ptr)
         : Address{static_cast<uint64_t>(Ptr)}
     {}
+    DevicePtr(uint64_t DeviceAddress)
+        : Address{DeviceAddress}
+    {}
 
     constexpr operator bool() const {return Address != 0;}
     constexpr auto operator<=>(const DevicePtr&) const = default;
@@ -40,6 +43,8 @@ struct TextureAccessor {
 };
 
 struct FrameData {};
+
+struct PushData { FrameData* pFrame; void* pDraw;};
 
 SHADER_NAMESPACE_CLOSE
 
@@ -62,6 +67,9 @@ struct TextureAccessor {
 
 public typealias DevicePtr<T> = T*;
 struct FrameData {};
+struct PushData { FrameData* pFrame; void* pDraw;};
+[[vk::push_constant]]
+ConstantBuffer<PushData> pc;
 
 #endif
 

@@ -27,8 +27,6 @@ BindlessResourceType Type;
 uint32_t Weight;
 };
 
-struct PushData { FrameData* pFrame; void* pDraw;};
-
 inline static constexpr eastl::array<BindlessDesc, 6> kBindlessArray {
     BindlessDesc{"gTextures2D", 0, 0,  BindlessResourceType::Texture2D, 6},
     BindlessDesc{"gStorageTextures", 0, 1, BindlessResourceType::StorageTexture2D, 1},
@@ -49,10 +47,6 @@ SLANG_GLOBAL_BINDING(0, 2) Texture3D<float4> gTextures3D[];
 SLANG_GLOBAL_BINDING(0, 3) TextureCube<float4> gTextureCubes[];
 SLANG_GLOBAL_BINDING(0, 4) SamplerState gSamplerStates[];
 SLANG_GLOBAL_BINDING(0, 5) SamplerComparisonState gSamplerComparisonStates[];
-
-struct PushData { FrameData* pFrame; void* pDraw;};
-[[vk::push_constant]]
-ConstantBuffer<PushData> pc;
 #endif
 
 #endif

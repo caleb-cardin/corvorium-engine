@@ -4,13 +4,14 @@ module;
 #include "common/Assert.hpp"
 #include "common/Logging.hpp"
 #include "shaders/shared/Bindless.slangh"
+#include "shaders/TestStruct.h"
 
 #include "EASTL/array.h"
 #include "EASTL/fixed_hash_map.h"
 #include "EASTL/numeric.h"
 
-module Rendering:VulkanResourceManagerImpl;
-import :VulkanResourceManager;
+module Rendering:VulkanBindlessManagerImpl;
+import :VulkanBindlessManager;
 import :VulkanCore;
 import :VulkanUtils;
 
@@ -75,7 +76,7 @@ inline static BindlessCounts ComputeBindlessResourceCounts(const VulkanConfig::B
     return counts;
 }
 
-ResultValue<VulkanResourceManager> VulkanResourceManager::Create(VulkanCore* Core)
+ResultValue<VulkanBindlessManager> VulkanBindlessManager::Create(VulkanCore* Core)
 {
     CRVM_ASSERT(Core);
 
@@ -187,7 +188,7 @@ ResultValue<VulkanResourceManager> VulkanResourceManager::Create(VulkanCore* Cor
                            "Failed to create bindless descriptor set.");
     }
 
-    VulkanResourceManager manager{};
+    VulkanBindlessManager manager{};
     manager.Core = Core;
     manager.DescriptorSetLayout = dsLayout;
     manager.PushConstantRange = pcr;
@@ -207,7 +208,7 @@ ResultValue<VulkanResourceManager> VulkanResourceManager::Create(VulkanCore* Cor
     return manager;
 }
 
-VulkanResourceManager::~VulkanResourceManager()
+VulkanBindlessManager::~VulkanBindlessManager()
 {
     if (Core)
     {
@@ -230,7 +231,7 @@ VulkanResourceManager::~VulkanResourceManager()
     }
 }
 
-ResultValue<ImageHandle> VulkanResourceManager::CreateImage(const ImageCreateParams& Params)
+ResultValue<ImageHandle> VulkanBindlessManager::CreateImage(const ImageCreateParams& Params)
 {
     auto imgResult = VulkanImage::Create(Params);
     if (!imgResult.has_value()) return ResultError(imgResult.error());
@@ -259,13 +260,13 @@ ResultValue<ImageHandle> VulkanResourceManager::CreateImage(const ImageCreatePar
     return handle;
 }
 
-void VulkanResourceManager::DestroyImage(ImageHandle Image)
+void VulkanBindlessManager::DestroyImage(ImageHandle Image)
 {
     CRVM_LOG_RETURN_IF(!Images.contains(Image), /*void*/;, VulkanLogger, kError, "Attempting to destroy non-existant Image.");
     ImagesToDestroy.emplace_back(Image);
 }
 
-VulkanImage* VulkanResourceManager::GetImage(ImageHandle Image)
+VulkanImage* VulkanBindlessManager::GetImage(ImageHandle Image)
 {
     if (Images.contains(Image))
     {
@@ -274,7 +275,7 @@ VulkanImage* VulkanResourceManager::GetImage(ImageHandle Image)
     return nullptr;
 }
 
-u32 VulkanResourceManager::GetBindlessIndex(ImageHandle Image, BindlessAccess Access)
+u32 VulkanBindlessManager::GetBindlessImageIndex(ImageHandle Image, BindlessAccess Access)
 {
     if (Images.contains(Image))
     {
@@ -287,12 +288,21 @@ u32 VulkanResourceManager::GetBindlessIndex(ImageHandle Image, BindlessAccess Ac
         default:
             break;
         }
-
     }
     return kInvalidIndex;
 }
 
-void VulkanResourceManager::NotifyFrameCompleted(u32 FrameIndex)
+u32 VulkanBindlessManager::GetBindlessSamplerIndex(SamplerPreset Sampler)
+{
+    if (Samplers.contains(Sampler))
+    {
+        const auto& entry = Samplers.at(Sampler);
+        return entry.Slot.Slot;
+    }
+    return kInvalidIndex;
+}
+
+void VulkanBindlessManager::NotifyFrameCompleted(u32 FrameIndex)
 {
     FlushPendingDestruction(FrameIndex);
 
@@ -302,7 +312,7 @@ void VulkanResourceManager::NotifyFrameCompleted(u32 FrameIndex)
     }
 }
 
-void VulkanResourceManager::UpdateAndFlushDescriptors()
+void VulkanBindlessManager::UpdateAndFlushDescriptors()
 {
     if (PendingDescriptorWrites.empty()) return;
 
@@ -329,7 +339,7 @@ void VulkanResourceManager::UpdateAndFlushDescriptors()
     PendingDescriptorWrites.clear();
 }
 
-RenderError VulkanResourceManager::CreateSamplerDescriptors()
+RenderError VulkanBindlessManager::CreateSamplerDescriptors()
 {
     const bool anisotropyEnabled = Core->GetConfig().DeviceFeatures.IsEnabled(Features::Features::SamplerAnisotropy);
     float maxAnisotropy = 16.0f; {
@@ -407,7 +417,7 @@ RenderError VulkanResourceManager::CreateSamplerDescriptors()
     return RenderError::Success;
 }
 
-void VulkanResourceManager::FlushPendingDestruction(const u32 FrameIndex)
+void VulkanBindlessManager::FlushPendingDestruction(const u32 FrameIndex)
 {
     for (const auto& handle : ImagesToDestroy)
     {
@@ -431,7 +441,7 @@ void VulkanResourceManager::FlushPendingDestruction(const u32 FrameIndex)
     }
 }
 
-VulkanResourceManager::BindlessSlot VulkanResourceManager::RegisterTexture(
+VulkanBindlessManager::BindlessSlot VulkanBindlessManager::RegisterTexture(
     Shader::BindlessResourceType Type,
     vk::ImageView View,
     vk::ImageLayout Layout)
@@ -448,7 +458,7 @@ VulkanResourceManager::BindlessSlot VulkanResourceManager::RegisterTexture(
     return slot;
 }
 
-VulkanResourceManager::SlotAllocator::SlotAllocator(const u32 Size)
+VulkanBindlessManager::SlotAllocator::SlotAllocator(const u32 Size)
 {
     CRVM_ASSERT(Size > 0);
     Slots.resize(Size);
@@ -459,7 +469,7 @@ VulkanResourceManager::SlotAllocator::SlotAllocator(const u32 Size)
     Slots.back().Next = kInvalidIndex;
 }
 
-u32 VulkanResourceManager::SlotAllocator::Acquire()
+u32 VulkanBindlessManager::SlotAllocator::Acquire()
 {
     CRVM_LOG_RETURN_IF(Head == kInvalidIndex, {}, VulkanLogger, kError, "Bindless array over-allocation.");
     const u32 slot = Head;
@@ -468,7 +478,7 @@ u32 VulkanResourceManager::SlotAllocator::Acquire()
     return slot;
 }
 
-void VulkanResourceManager::SlotAllocator::Release(u32 Slot, const u32 FrameIndex)
+void VulkanBindlessManager::SlotAllocator::Release(u32 Slot, const u32 FrameIndex)
 {
     if (Slot < Slots.size())
     {
@@ -477,7 +487,7 @@ void VulkanResourceManager::SlotAllocator::Release(u32 Slot, const u32 FrameInde
     }
 }
 
-void VulkanResourceManager::SlotAllocator::NotifyFrameCompleted(const u32 FrameIndex)
+void VulkanBindlessManager::SlotAllocator::NotifyFrameCompleted(const u32 FrameIndex)
 {
     CRVM_ASSERT(FrameIndex < kMaxFramesInFlight);
     for (u32 index: FramePending[FrameIndex])

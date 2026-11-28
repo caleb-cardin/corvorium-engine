@@ -72,7 +72,7 @@ export enum class ColorBlendType : u8 {
     Additive
 };
 
-export struct GraphicsPipelineCreateParams {
+export struct CRVM_API GraphicsPipelineCreateParams {
     ShaderHandle Module;
     PrimitiveType Primitive;
     DepthTestType DepthTest;

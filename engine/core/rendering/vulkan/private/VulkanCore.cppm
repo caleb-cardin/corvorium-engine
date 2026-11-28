@@ -2,6 +2,7 @@
 module;
 #include "common/Assert.hpp"
 #include "common/Logging.hpp"
+#include "shaders/TestStruct.h"
 
 #include "EASTL/hash_map.h"
 #include "EASTL/string.h"
@@ -22,6 +23,9 @@ import Build;
 
 
 namespace Corvorium::Rendering::Vulkan {
+
+static_assert(sizeof(Shader::TestStruct) == 8);
+
 VulkanCore::~VulkanCore()
 {
     Teardown();
@@ -81,13 +85,13 @@ RenderError VulkanCore::Initialize(const RenderCoreCreateParams& Params)
         return RenderError::InitializationFailed;
     }
 
-    auto resourceRes = VulkanResourceManager::Create(this);
-    if (!resourceRes.has_value())
+    auto bindlessRes = VulkanBindlessManager::Create(this);
+    if (!bindlessRes.has_value())
     {
         Teardown();
-        return resourceRes.error();
+        return bindlessRes.error();
     }
-    ResourceManager = eastl::make_unique<VulkanResourceManager>(eastl::move(resourceRes.value()));
+    BindlessManager = eastl::make_unique<VulkanBindlessManager>(eastl::move(bindlessRes.value()));
 
     auto shaderCacheResult = VulkanShaderCache::Create(Device, FileProvider, Params.ShaderIncludePaths);
     if (!shaderCacheResult.has_value())
@@ -121,6 +125,20 @@ RenderError VulkanCore::Initialize(const RenderCoreCreateParams& Params)
             return this->HandleWindowClosed(Event);
         },
         Event::GlobalEventCategory::First);
+
+    // TEMP TESTING
+    BufferCreateParams bufferParams;
+    bufferParams.Usage = vk::BufferUsageFlagBits::eUniformBuffer | vk::BufferUsageFlagBits::eShaderDeviceAddress;
+    bufferParams.Core = this;
+    bufferParams.Access = BufferAccess::Bindless;
+    bufferParams.IsDedicated = false;
+    u32 graphicsFamily[1]{};
+    graphicsFamily[0] = QueueManager.GetFamily(QueueRole::Graphics);
+    bufferParams.QueueFamilies = {graphicsFamily, 1};
+    bufferParams.SizeBytes = sizeof(Shader::TestStruct);
+    auto bufferRes = VulkanBuffer::Create(bufferParams);
+    CRVM_ASSERT(bufferRes.has_value());
+    DrawData = eastl::make_unique<VulkanBuffer>(eastl::move(bufferRes.value()));
 
     Initialized = true;
     return RenderError::Success;
@@ -186,6 +204,9 @@ RenderError VulkanCore::BeginFrame(OS::WindowHandle Window)
 
     res = swapchain.InitializeCommandList();
     CRVM_ASSERT(res == vk::Result::eSuccess);
+
+    BindlessManager->UpdateAndFlushDescriptors(); // TODO: this is wrong place/timing. Swapchain refactor will consolidate ordering of frame ops
+
     return RenderError::Success;
 }
 
@@ -242,7 +263,7 @@ ResultValue<PipelineHandle> VulkanCore::PipelineCreate(const GraphicsPipelineCre
     internalParams.Core = this;
     internalParams.ShaderCache = ShaderCache.get();
     internalParams.PipelineCache = {nullptr};
-    internalParams.Layout = ResourceManager->GetPipelineLayout();
+    internalParams.Layout = BindlessManager->GetPipelineLayout();
     internalParams.External = Params;
 
     ResultValue<VulkanPipeline> pipelineRes = VulkanPipeline::CreateGraphics(internalParams);
@@ -272,15 +293,20 @@ ResultValue<ImageHandle> VulkanCore::ImageCreate(Size3D Size, Format Format, Ima
                                ? queueFamilies
                                : eastl::span<u32>{queueFamilies.data(), 1};
 
-    auto imgResult = ResourceManager->CreateImage(params);
+    auto imgResult = BindlessManager->CreateImage(params);
     if (!imgResult.has_value()) return ResultError(imgResult.error());
 
     return imgResult.value();
 }
 
+void VulkanCore::ImageDestroy(ImageHandle Image)
+{
+    BindlessManager->DestroyImage(Image);
+}
+
 RenderError VulkanCore::ImageFillFromMemorySync(ImageHandle Image, ByteView Data, Format DataFormat)
 {
-    VulkanImage* image = ResourceManager->GetImage(Image);
+    VulkanImage* image = BindlessManager->GetImage(Image);
     if (!image) return RenderError::ResourceNotFound;
 
     const vk::Format format = Util::ToVulkanType(DataFormat);
@@ -389,6 +415,15 @@ RenderError VulkanCore::ImageFillFromMemorySync(ImageHandle Image, ByteView Data
     return RenderError::Success;
 }
 
+ResultValue<Shader::TextureAccessor> VulkanCore::CreateAccessorData(ImageHandle Image, SamplerPreset Sampler)
+{
+    VulkanImage* image = BindlessManager->GetImage(Image);
+    CRVM_LOG_RETURN_IF(!image, ResultError(RenderError::ResourceNotFound), VulkanLogger, kError, "Image resource does not exist");
+    u32 ImageSlot = BindlessManager->GetBindlessImageIndex(Image, BindlessAccess::Sampled);
+    u32 SamplerSlot = BindlessManager->GetBindlessSamplerIndex(Sampler);
+    return Shader::TextureAccessor{ImageSlot, SamplerSlot};
+}
+
 const VulkanPipeline* VulkanCore::FindPipeline(PipelineHandle Pipeline)
 {
     auto it = Pipelines.find(Pipeline);
@@ -397,6 +432,22 @@ const VulkanPipeline* VulkanCore::FindPipeline(PipelineHandle Pipeline)
         return &it->second;
     }
     return nullptr;
+}
+
+void* VulkanCore::TEST_Test2GetDrawDataDeviceAddr() const
+{
+    return reinterpret_cast<void*>(DrawData->GetDeviceAddress());
+}
+
+void VulkanCore::TEST_Test2ShaderInfo(ImageHandle Image, SamplerPreset Sampler)
+{
+    auto res = CreateAccessorData(Image, Sampler);
+    if (!res.has_value()) return;
+    Shader::TextureAccessor* accessor = &res.value();
+    void* pMapped = DrawData->GetMapped();
+    CRVM_ASSERT(pMapped);
+    std::memcpy(pMapped, accessor, sizeof(Shader::TextureAccessor));
+    DrawData->Flush();
 }
 
 bool VulkanCore::InitInstance()
@@ -785,9 +836,11 @@ void VulkanCore::Teardown()
         const vk::Result res = Device.waitIdle();
         CRVM_ASSERT(res == vk::Result::eSuccess);
 
+        DrawData.reset();
+
         Pipelines.clear();
         ShaderCache.reset();
-        ResourceManager.reset();
+        BindlessManager.reset();
 
         if (Allocator)
         {
