@@ -4,7 +4,6 @@ module;
 #include "vma/vk_mem_alloc.h"
 module Rendering:VulkanBufferImpl;
 import :VulkanBuffer;
-
 import :VulkanCore;
 
 import vulkan;
@@ -12,32 +11,60 @@ import vulkan;
 #include "common/Logging.hpp"
 
 namespace Corvorium::Rendering::Vulkan {
-
-ResultValue<VulkanBuffer> VulkanBuffer::Create(const BufferCreateParams& Params)
+vk::BufferUsageFlagBits ToVulkanType(BufferUsage Usage)
 {
-    CRVM_ASSERT(Params.Core);
+    if (u32(Usage) == 0) return {};
+    switch (Usage)
+    {
+    case BufferUsage::ShaderResource:
+        return vk::BufferUsageFlagBits::eShaderDeviceAddress;
+    case BufferUsage::Index:
+        return vk::BufferUsageFlagBits::eIndexBuffer;
+    case BufferUsage::Indirect:
+        return vk::BufferUsageFlagBits::eIndirectBuffer;
+    default: CRVM_ASSERT_MSG(false, "Unhandled BufferUsage type");
+        return {};
+    }
+}
 
-    // TODO: Buffer rework, this is all a bandaid
+ResultValue<VulkanBuffer> VulkanBuffer::Create(VulkanCore* Core, const BufferCreateParams& Params)
+{
+    CRVM_ASSERT(Core);
 
     vk::BufferCreateInfo info{};
     info.size = Params.SizeBytes;
-    info.usage = Params.Usage;
-    info.sharingMode = Params.QueueFamilies.size() == 1 ? vk::SharingMode::eExclusive : vk::SharingMode::eConcurrent;
-    info.pQueueFamilyIndices = Params.QueueFamilies.data();
+    info.usage = ToVulkanType(Params.Usage);
+
+    if (Params.Access == BufferType::GPU)
+        info.usage |= vk::BufferUsageFlagBits::eTransferDst | vk::BufferUsageFlagBits::eTransferSrc;
+    else if (Params.Access == BufferType::Readback)
+        info.usage |= vk::BufferUsageFlagBits::eTransferDst;
+
+    info.sharingMode = vk::SharingMode::eConcurrent;
+    // TODO : Blanket queue family for now, specific if needed later
+    const auto qfRes = Core->GetQueueFamily(QueueRoleFlagBits::Graphics | QueueRoleFlagBits::Compute | QueueRoleFlagBits::Present);
+    CRVM_LOG_RETURN_IF(!qfRes.has_value(), ResultError(RenderResult::InitializationFailed), VulkanLogger, kError, "Failed to create buffer");
+    info.queueFamilyIndexCount = 1;
+    info.pQueueFamilyIndices = &qfRes.value();
 
     VmaAllocationCreateInfo allocCreateInfo{};
     allocCreateInfo.flags = 0;
-    allocCreateInfo.usage = VMA_MEMORY_USAGE_AUTO;
-    if (Params.Access == BufferAccess::Staging)
+
+    if (Params.Access == BufferType::GPU)
     {
-        allocCreateInfo.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT;
-        allocCreateInfo.usage = VMA_MEMORY_USAGE_AUTO_PREFER_HOST;
+        allocCreateInfo.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE;
     }
-    else if (Params.Access == BufferAccess::Bindless)
+    else if (Params.Access == BufferType::Dynamic)
     {
         allocCreateInfo.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT;
         allocCreateInfo.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE;
     }
+    else if (Params.Access == BufferType::Readback)
+    {
+        allocCreateInfo.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT;
+        allocCreateInfo.usage = VMA_MEMORY_USAGE_AUTO_PREFER_HOST;
+    }
+
     allocCreateInfo.requiredFlags = 0;
     allocCreateInfo.preferredFlags = 0;
     allocCreateInfo.memoryTypeBits = 0;
@@ -46,51 +73,108 @@ ResultValue<VulkanBuffer> VulkanBuffer::Create(const BufferCreateParams& Params)
     allocCreateInfo.priority = 0.f;
     allocCreateInfo.minAlignment = 0;
 
-    VmaAllocator allocator = Params.Core->GetAllocator();
+    VmaAllocator allocator = Core->GetAllocator();
 
     VmaAllocationInfo allocationInfo;
     vk::Buffer buffer{};
     VmaAllocation allocation{};
     VkResult res = vmaCreateBuffer(allocator,
-        reinterpret_cast<VkBufferCreateInfo*>(&info),
-        &allocCreateInfo,
-        reinterpret_cast<VkBuffer*>(&buffer),
-        &allocation,
-        &allocationInfo);
+                                   reinterpret_cast<VkBufferCreateInfo*>(&info),
+                                   &allocCreateInfo,
+                                   reinterpret_cast<VkBuffer*>(&buffer),
+                                   &allocation,
+                                   &allocationInfo);
     CRVM_LOG_RETURN_IF(res != VK_SUCCESS,
-                       ResultError(RenderError::InitializationFailed),
+                       ResultError(RenderResult::InitializationFailed),
                        VulkanLogger,
                        kError,
                        "Failed to create Buffer.")
 
-    vk::BufferDeviceAddressInfo addressInfo{};
-    addressInfo.buffer = buffer;
 
     VulkanBuffer newBuffer{};
-    newBuffer.Core = Params.Core;
     newBuffer.Buffer = buffer;
     newBuffer.Allocation = allocation;
 
     newBuffer.MappedMemory = allocationInfo.pMappedData ? allocationInfo.pMappedData : nullptr;
-    if (Params.Usage & vk::BufferUsageFlagBits::eShaderDeviceAddress)
-        newBuffer.DeviceAddress = Params.Core->GetDevice().getBufferAddress(&addressInfo);
+    if (Params.Usage == BufferUsage::ShaderResource)
+    {
+        vk::BufferDeviceAddressInfo addressInfo{};
+        addressInfo.buffer = buffer;
+        newBuffer.DeviceAddress = Core->GetDevice().getBufferAddress(&addressInfo);
+    }
 
-    newBuffer.Offset = allocationInfo.offset;
     newBuffer.Size = Params.SizeBytes;
+    return newBuffer;
+}
+
+ResultValue<VulkanBuffer> VulkanBuffer::CreateStaging(VulkanCore* Core, u64 SizeBytes)
+{
+    CRVM_ASSERT(Core);
+
+    vk::BufferCreateInfo info{};
+    info.size = SizeBytes;
+    info.usage = vk::BufferUsageFlagBits::eTransferSrc;
+    info.sharingMode = vk::SharingMode::eConcurrent;
+    // TODO : Blanket queue family for now, specific if needed later
+    const auto qfRes = Core->GetQueueFamily(QueueRoleFlagBits::Graphics | QueueRoleFlagBits::Compute | QueueRoleFlagBits::Present);
+    CRVM_LOG_RETURN_IF(!qfRes.has_value(), ResultError(RenderResult::InitializationFailed), VulkanLogger, kError, "Failed to create buffer");
+    info.queueFamilyIndexCount = 1;
+    info.pQueueFamilyIndices = &qfRes.value();
+
+    VmaAllocationCreateInfo allocCreateInfo{};
+    allocCreateInfo.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT;
+    allocCreateInfo.usage = VMA_MEMORY_USAGE_AUTO_PREFER_HOST;
+    allocCreateInfo.requiredFlags = 0;
+    allocCreateInfo.preferredFlags = 0;
+    allocCreateInfo.memoryTypeBits = 0;
+    allocCreateInfo.pool = nullptr;
+    allocCreateInfo.pUserData = nullptr;
+    allocCreateInfo.priority = 0.f;
+    allocCreateInfo.minAlignment = 0;
+
+    VmaAllocator allocator = Core->GetAllocator();
+
+    VmaAllocationInfo allocationInfo;
+    vk::Buffer buffer{};
+    VmaAllocation allocation{};
+    VkResult res = vmaCreateBuffer(allocator,
+                                   reinterpret_cast<VkBufferCreateInfo*>(&info),
+                                   &allocCreateInfo,
+                                   reinterpret_cast<VkBuffer*>(&buffer),
+                                   &allocation,
+                                   &allocationInfo);
+    CRVM_LOG_RETURN_IF(res != VK_SUCCESS,
+                       ResultError(RenderResult::InitializationFailed),
+                       VulkanLogger,
+                       kError,
+                       "Failed to create Buffer.")
+
+
+    VulkanBuffer newBuffer{};
+    newBuffer.Buffer = buffer;
+    newBuffer.Allocation = allocation;
+
+    newBuffer.MappedMemory = allocationInfo.pMappedData;
+
+    newBuffer.Size = SizeBytes;
     return newBuffer;
 }
 
 VulkanBuffer::~VulkanBuffer()
 {
-    if (!Core) return;
-
-    VmaAllocator allocator = Core->GetAllocator();
-    vmaDestroyBuffer(allocator, Buffer.Native(), Allocation);
-
+    if (Allocator) vmaDestroyBuffer(Allocator, Buffer.Native(), Allocation);
 }
 
-void VulkanBuffer::Flush() const
+void VulkanBuffer::Flush(u64 InSize, u64 Offset) const
 {
-    vmaFlushAllocation(Core->GetAllocator(), Allocation, Offset, Size);
+    if (InSize == 0) InSize = Size;
+    const auto res = static_cast<vk::Result>(vmaFlushAllocation(Allocator, Allocation, Offset, InSize));
+    CRVM_LOG_IF(res != vk::Result::eSuccess, VulkanLogger, kWarning, "Buffer flush failed");
+}
+
+void VulkanBuffer::Invalidate(u64 InSize, u64 Offset) const
+{
+    const auto res = static_cast<vk::Result>(vmaInvalidateAllocation(Allocator, Allocation, Offset, InSize));
+    CRVM_LOG_IF(res != vk::Result::eSuccess, VulkanLogger, kWarning, "Buffer invalidate failed");
 }
 }

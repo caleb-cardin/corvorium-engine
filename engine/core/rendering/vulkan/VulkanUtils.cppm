@@ -3,7 +3,7 @@ module;
 
 #include "common/Assert.hpp"
 #include "common/Logging.hpp"
-#include "shaders/shared/Bindless.slangh"
+#include "shaders/Bindless.h"
 
 
 #include "EASTL/vector.h"

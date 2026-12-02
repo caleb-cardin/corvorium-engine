@@ -6,7 +6,7 @@ module;
 #include "EASTL/array.h"
 #include "EASTL/unique_ptr.h"
 
-#include "shaders/shared/Bindless.slangh"
+#include "shaders/Bindless.h"
 
 module Rendering:VulkanShaderCacheImpl;
 import :VulkanShaderCache;
@@ -43,7 +43,7 @@ ResultValue<VulkanShaderCache> VulkanShaderCache::Create(vk::Device InDevice,
     }
     SC::ResultValue<SC::CompileContext> result = SC::ShaderCompiler::CreateCompileContext(Env);
     CRVM_LOG_RETURN_IF(!result.has_value(),
-                       ResultError(RenderError::InitializationFailed),
+                       ResultError(RenderResult::InitializationFailed),
                        VulkanLogger,
                        kError,
                        "Failed to create shader compiler context.");
@@ -78,10 +78,10 @@ ResultValue<const VulkanShader*> VulkanShaderCache::GetOrCreateShader(const east
 
     namespace SC = ShaderCompiler;
     FileSystem::ResultValue<eastl::string> fileResult = FileProvider->ResolveVirtualPath(ShaderPath);
-    CRVM_LOG_RETURN_IF(!fileResult.has_value(), ResultError(RenderError::ResourceNotFound), VulkanLogger, kError, "Failed to find shader.");
+    CRVM_LOG_RETURN_IF(!fileResult.has_value(), ResultError(RenderResult::ResourceNotFound), VulkanLogger, kError, "Failed to find shader.");
     SC::ResultValue<SC::ShaderProgram> result = CompileContext->Compile(fileResult.value());
     CRVM_LOG_RETURN_IF(!fileResult.has_value(),
-                       ResultError(RenderError::ShaderCompilationFailure),
+                       ResultError(RenderResult::ShaderCompilationFailure),
                        VulkanLogger,
                        kError,
                        "Failed to compile shader.");
@@ -94,7 +94,7 @@ ResultValue<const VulkanShader*> VulkanShaderCache::GetOrCreateShader(const east
 
     vk::ResultValue<vk::ShaderModule> moduleResult = Device.createShaderModule(shaderInfo);
     CRVM_LOG_RETURN_IF(!fileResult.has_value(),
-                       ResultError(RenderError::ShaderCompilationFailure),
+                       ResultError(RenderResult::ShaderCompilationFailure),
                        VulkanLogger,
                        kError,
                        "Failed to create shader module.");

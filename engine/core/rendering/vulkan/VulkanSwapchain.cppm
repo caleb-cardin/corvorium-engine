@@ -84,7 +84,7 @@ public:
 
     [[nodiscard]] vk::Extent2D GetExtent() const { return CurrentExtent; }
 
-    [[nodiscard]] RenderError CreateOrRecreateSwapchain();
+    [[nodiscard]] RenderResult CreateOrRecreateSwapchain();
     [[nodiscard]] bool IsOutOfDate() const { return bIsOutOfDate; }
     [[nodiscard]] bool IsMinimized() const { return bIsMinimized; }
 

@@ -244,7 +244,7 @@ GraphicsPipelineDescBuilder& GraphicsPipelineDescBuilder::SetColorBlends(ColorBl
 ResultValue<vk::GraphicsPipelineCreateInfo> GraphicsPipelineDescBuilder::Build() const
 {
     CRVM_LOG_RETURN_IF(!IsComplete(),
-                       ResultError(RenderError::InitializationFailed),
+                       ResultError(RenderResult::InitializationFailed),
                        VulkanLogger,
                        kError,
                        "Failed to make create info: Graphics pipeline description was incomplete.");

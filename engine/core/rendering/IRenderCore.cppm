@@ -1,6 +1,6 @@
 // Copyright © 2026 Caleb Cardin. All rights reserved.
 module;
-#include "shaders/shared/SharedDef.slangh"
+#include "shaders/SharedDef.h"
 
 #include "EASTL/unique_ptr.h"
 #include "EASTL/string.h"
@@ -14,34 +14,21 @@ import :Types;
 import :CommandBuffer;
 
 namespace Corvorium::Rendering {
-export enum class RenderingAPI : u8 {
-    Auto,
-    Vulkan,
-    DX12
-};
-
-export struct RenderCoreCreateParams {
-    Event::GlobalEventBus* EventHandler;
-    OS::Window* MainWindow;
-    FileSystem::IFileProvider* FileProvider;
-    eastl::vector<eastl::string> ShaderIncludePaths;
-};
 
 export class IRenderCore {
 public:
     virtual ~IRenderCore() = default;
 
-    static eastl::unique_ptr<IRenderCore> CreateRenderCore(RenderingAPI Api);
+    static eastl::unique_ptr<IRenderCore> Create(RenderingAPI Api);
 
-    [[nodiscard]] virtual RenderError InitializeWindow(OS::Window* Window) = 0;
+    [[nodiscard]] virtual bool Initialize(const RenderCreateParams& Params) = 0;
 
-    [[nodiscard]] virtual RenderError Initialize(const RenderCoreCreateParams& Params) = 0;
-    [[nodiscard]] virtual bool IsInitialized() const = 0;
+    [[nodiscard]] virtual RenderResult InitializeWindow(OS::Window* Window) = 0;
 
     // Rendering
-    [[nodiscard]] virtual RenderError BeginFrame(OS::WindowHandle Window) = 0;
+    [[nodiscard]] virtual RenderResult BeginFrame(OS::WindowHandle Window) = 0;
     [[nodiscard]] virtual ResultValue<CommandBuffer> AllocateCommandBuffer(OS::WindowHandle Window, i32 Priority) = 0;
-    [[nodiscard]] virtual RenderError EndFrame(OS::WindowHandle Window) = 0;
+    [[nodiscard]] virtual RenderResult EndFrame(OS::WindowHandle Window) = 0;
 
     // Shaders
     [[nodiscard]] virtual ResultValue<ShaderHandle> ShaderCreate(const eastl::string& Name) = 0;
@@ -54,10 +41,15 @@ public:
     [[nodiscard]] virtual ResultValue<ImageHandle> ImageCreate(Size3D Size, Format Format, ImageUsageFlags Usage) = 0;
     virtual void ImageDestroy(ImageHandle Image) = 0;
 
-    [[nodiscard]] virtual RenderError ImageFillFromMemorySync(ImageHandle Image, ByteView Data, Format DataFormat) = 0;
+    [[nodiscard]] virtual RenderResult ImageFillFromMemorySync(ImageHandle Image, ByteView Data, Format DataFormat) = 0;
     [[nodiscard]] virtual ResultValue<Shader::TextureAccessor> CreateAccessorData(ImageHandle Image, SamplerPreset Sampler) = 0;
 
-    virtual void TEST_Test2ShaderInfo(ImageHandle Image, SamplerPreset Sampler) = 0;
+    // Buffers
+    [[nodiscard]] virtual ResultValue<BufferHandle> BufferCreate(const BufferCreateParams& Params) = 0;
+    [[nodiscard]] virtual void BufferDestroy(BufferHandle Buffer) = 0;
+
+    [[nodiscard]] virtual RenderResult BufferWriteRange(const BufferRange& Range, void* Data, BufferUploadMode Mode) = 0;
+    [[nodiscard]] virtual RenderResult BufferIsReady(BufferHandle Handle) = 0;
 
 };
 }

@@ -2,7 +2,7 @@
 module;
 #include "common/Logging.hpp"
 
-#include "shaders/shared/Bindless.slangh"
+#include "shaders/Bindless.h"
 
 #include "EASTL/array.h"
 #include "EASTL/fixed_map.h"
@@ -123,7 +123,7 @@ private:
 
     eastl::hash_map<SamplerPreset, SamplerEntry> Samplers{};
 
-    RenderError CreateSamplerDescriptors();
+    RenderResult CreateSamplerDescriptors();
 
     void FlushPendingDestruction(u32 FrameIndex);
 

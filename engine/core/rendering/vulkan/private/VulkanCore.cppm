@@ -2,7 +2,7 @@
 module;
 #include "common/Assert.hpp"
 #include "common/Logging.hpp"
-#include "shaders/TestStruct.h"
+#include "shaders/TestStruct.slangh"
 
 #include "EASTL/hash_map.h"
 #include "EASTL/string.h"
@@ -23,7 +23,6 @@ import Build;
 
 
 namespace Corvorium::Rendering::Vulkan {
-
 static_assert(sizeof(Shader::TestStruct) == 8);
 
 VulkanCore::~VulkanCore()
@@ -31,7 +30,7 @@ VulkanCore::~VulkanCore()
     Teardown();
 }
 
-RenderError VulkanCore::Initialize(const RenderCoreCreateParams& Params)
+bool VulkanCore::Initialize(const RenderCreateParams& Params)
 {
     CRVM_ASSERT(Params.EventHandler);
     CRVM_ASSERT(Params.MainWindow);
@@ -43,13 +42,13 @@ RenderError VulkanCore::Initialize(const RenderCoreCreateParams& Params)
     if (!InitInstance())
     {
         Teardown();
-        return RenderError::InitializationFailed;
+        return false;
     }
 
     if (!SelectPhysicalDevice())
     {
         Teardown();
-        return RenderError::InitializationFailed;
+        return false;
     }
 
     vk::SurfaceKHR MainSurface = Util::CreateWindowSurface(Instance, Params.MainWindow);
@@ -57,7 +56,7 @@ RenderError VulkanCore::Initialize(const RenderCoreCreateParams& Params)
     {
         Instance.destroySurfaceKHR(MainSurface);
         Teardown();
-        return RenderError::InitializationFailed;
+        return false;
     }
 
     eastl::vector<vk::DeviceQueueCreateInfo> queueCreateInfos;
@@ -66,38 +65,46 @@ RenderError VulkanCore::Initialize(const RenderCoreCreateParams& Params)
     {
         Instance.destroySurfaceKHR(MainSurface);
         Teardown();
-        return queueManagerRes.error();
+        return false;
     }
     QueueManager = eastl::move(queueManagerRes.value());
 
     auto& scElement = Swapchains.emplace_back_unsorted(Params.MainWindow->GetHandle(),
                                                        VulkanSwapchain::CreateUninitializedSwapchain(this, MainSurface));
 
-    if (auto deviceRes = InitDevice(queueCreateInfos); deviceRes != RenderError::Success)
+    if (auto deviceRes = InitDevice(queueCreateInfos); deviceRes != RenderResult::Success)
     {
         Teardown();
-        return deviceRes;
+        return false;
     }
 
     if (!InitAllocator())
     {
         Teardown();
-        return RenderError::InitializationFailed;
+        return false;
     }
 
     auto bindlessRes = VulkanBindlessManager::Create(this);
     if (!bindlessRes.has_value())
     {
         Teardown();
-        return bindlessRes.error();
+        return false;
     }
     BindlessManager = eastl::make_unique<VulkanBindlessManager>(eastl::move(bindlessRes.value()));
+
+    auto bufferRes = VulkanBufferManager::Create(this);
+    if (!bufferRes.has_value())
+    {
+        Teardown();
+        return false;
+    }
+    BufferManager = eastl::make_unique<VulkanBufferManager>(eastl::move(bufferRes.value()));
 
     auto shaderCacheResult = VulkanShaderCache::Create(Device, FileProvider, Params.ShaderIncludePaths);
     if (!shaderCacheResult.has_value())
     {
         Teardown();
-        return shaderCacheResult.error();
+        return false;
     }
     ShaderCache = eastl::make_unique<VulkanShaderCache>(eastl::move(shaderCacheResult.value()));
 
@@ -112,7 +119,7 @@ RenderError VulkanCore::Initialize(const RenderCoreCreateParams& Params)
     if (!swapchainInitialized)
     {
         Teardown();
-        return RenderError::InitializationFailed;
+        return false;
     }
 
     EventBus->Subscribe<OS::WindowFramebufferResizeEvent>(
@@ -126,29 +133,14 @@ RenderError VulkanCore::Initialize(const RenderCoreCreateParams& Params)
         },
         Event::GlobalEventCategory::First);
 
-    // TEMP TESTING
-    BufferCreateParams bufferParams;
-    bufferParams.Usage = vk::BufferUsageFlagBits::eUniformBuffer | vk::BufferUsageFlagBits::eShaderDeviceAddress;
-    bufferParams.Core = this;
-    bufferParams.Access = BufferAccess::Bindless;
-    bufferParams.IsDedicated = false;
-    u32 graphicsFamily[1]{};
-    graphicsFamily[0] = QueueManager.GetFamily(QueueRole::Graphics);
-    bufferParams.QueueFamilies = {graphicsFamily, 1};
-    bufferParams.SizeBytes = sizeof(Shader::TestStruct);
-    auto bufferRes = VulkanBuffer::Create(bufferParams);
-    CRVM_ASSERT(bufferRes.has_value());
-    DrawData = eastl::make_unique<VulkanBuffer>(eastl::move(bufferRes.value()));
-
-    Initialized = true;
-    return RenderError::Success;
+    return true;
 }
 
-RenderError VulkanCore::InitializeWindow(OS::Window* Window)
+RenderResult VulkanCore::InitializeWindow(OS::Window* Window)
 {
     if (Swapchains.contains(Window->GetHandle()))
     {
-        return RenderError::AlreadyInitialized;
+        return RenderResult::AlreadyInitialized;
     }
 
     VulkanSwapchainCreateParams params{
@@ -161,14 +153,14 @@ RenderError VulkanCore::InitializeWindow(OS::Window* Window)
 
     Swapchains.emplace_back_unsorted(Window->GetHandle(), VulkanSwapchain::CreateInitializedSwapchain(params));
 
-    return RenderError::Success;
+    return RenderResult::Success;
 }
 
-RenderError VulkanCore::BeginFrame(OS::WindowHandle Window)
+RenderResult VulkanCore::BeginFrame(OS::WindowHandle Window)
 {
     auto it = Swapchains.find(Window);
     CRVM_LOG_RETURN_IF(it == Swapchains.end(),
-                       RenderError::InvalidHandle,
+                       RenderResult::InvalidHandle,
                        VulkanLogger,
                        kError,
                        "Invalid window handle passed to RenderDevice::BeginFrame()");
@@ -178,25 +170,25 @@ RenderError VulkanCore::BeginFrame(OS::WindowHandle Window)
     vk::Result res = swapchain.WaitForFence();
     CRVM_ASSERT(res == vk::Result::eSuccess);
 
-    if (swapchain.IsMinimized()) return RenderError::WindowMinimized;
+    if (swapchain.IsMinimized()) return RenderResult::WindowMinimized;
 
     if (swapchain.IsOutOfDate())
     {
-        if (swapchain.CreateOrRecreateSwapchain() == RenderError::WindowMinimized)
+        if (swapchain.CreateOrRecreateSwapchain() == RenderResult::WindowMinimized)
         {
-            return RenderError::WindowMinimized;
+            return RenderResult::WindowMinimized;
         }
     }
 
     res = swapchain.AcquireImage();
     if (res == vk::Result::eErrorOutOfDateKHR)
     {
-        return RenderError::SwapchainOOD;
+        return RenderResult::SwapchainOOD;
     }
     else if (res != vk::Result::eSuccess && res != vk::Result::eSuboptimalKHR)
     {
         CRVM_ASSERT_MSG(false, "BeginFrame() failed.");
-        return RenderError::InternalError;
+        return RenderResult::InternalError;
     }
 
     res = swapchain.Reset();
@@ -207,22 +199,22 @@ RenderError VulkanCore::BeginFrame(OS::WindowHandle Window)
 
     BindlessManager->UpdateAndFlushDescriptors(); // TODO: this is wrong place/timing. Swapchain refactor will consolidate ordering of frame ops
 
-    return RenderError::Success;
+    return RenderResult::Success;
 }
 
 ResultValue<CommandBuffer> VulkanCore::AllocateCommandBuffer(OS::WindowHandle Window, i32 Priority)
 {
     auto it = Swapchains.find(Window);
     CRVM_LOG_RETURN_IF(it == Swapchains.end(),
-                       ResultError(RenderError::InvalidHandle),
+                       ResultError(RenderResult::InvalidHandle),
                        VulkanLogger,
                        kError,
                        "Invalid window handle passed to RenderDevice::AllocateCommandBuffer()");
 
     VulkanSwapchain& swapchain = it->second;
 
-    if (swapchain.IsMinimized()) return ResultError(RenderError::WindowMinimized);
-    if (swapchain.IsOutOfDate()) return ResultError(RenderError::SwapchainOOD);
+    if (swapchain.IsMinimized()) return ResultError(RenderResult::WindowMinimized);
+    if (swapchain.IsOutOfDate()) return ResultError(RenderResult::SwapchainOOD);
 
     vk::CommandBuffer cb;
     vk::Result res = swapchain.AllocateCommandBuffer(Priority, cb);
@@ -231,11 +223,11 @@ ResultValue<CommandBuffer> VulkanCore::AllocateCommandBuffer(OS::WindowHandle Wi
     return CommandBuffer{eastl::make_unique<CommandBufferImpl>(VulkanCommandBuffer{this, &swapchain, cb})};
 }
 
-RenderError VulkanCore::EndFrame(OS::WindowHandle Window)
+RenderResult VulkanCore::EndFrame(OS::WindowHandle Window)
 {
     auto it = Swapchains.find(Window);
     CRVM_LOG_RETURN_IF(it == Swapchains.end(),
-                       RenderError::InvalidHandle,
+                       RenderResult::InvalidHandle,
                        VulkanLogger,
                        kError,
                        "Invalid window handle passed to RenderDevice::EndFrame()");
@@ -243,8 +235,8 @@ RenderError VulkanCore::EndFrame(OS::WindowHandle Window)
     VulkanSwapchain& swapchain = it->second;
 
     vk::Result res = swapchain.CompleteFrame(QueueManager.Get(QueueRole::Graphics), QueueManager.Get(QueueRole::Present));
-    CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, RenderError::InternalError, VulkanLogger, kError, "EndFrame failed.");
-    return RenderError::Success;
+    CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, RenderResult::InternalError, VulkanLogger, kError, "EndFrame failed.");
+    return RenderResult::Success;
 }
 
 ResultValue<ShaderHandle> VulkanCore::ShaderCreate(const eastl::string& Name)
@@ -254,7 +246,7 @@ ResultValue<ShaderHandle> VulkanCore::ShaderCreate(const eastl::string& Name)
     {
         return result.value()->Handle;
     }
-    return ResultError(RenderError::InternalError);
+    return ResultError(RenderResult::InternalError);
 }
 
 ResultValue<PipelineHandle> VulkanCore::PipelineCreate(const GraphicsPipelineCreateParams& Params)
@@ -267,7 +259,7 @@ ResultValue<PipelineHandle> VulkanCore::PipelineCreate(const GraphicsPipelineCre
     internalParams.External = Params;
 
     ResultValue<VulkanPipeline> pipelineRes = VulkanPipeline::CreateGraphics(internalParams);
-    CRVM_LOG_RETURN_IF(!pipelineRes.has_value(), ResultError(RenderError::InternalError), VulkanLogger, kError, "Pipeline creation failed.");
+    CRVM_LOG_RETURN_IF(!pipelineRes.has_value(), ResultError(RenderResult::InternalError), VulkanLogger, kError, "Pipeline creation failed.");
 
     auto [it, success] = Pipelines.try_emplace(pipelineRes.value().GetHandle(), eastl::move(pipelineRes.value()));
     CRVM_ASSERT(success);
@@ -288,7 +280,9 @@ ResultValue<ImageHandle> VulkanCore::ImageCreate(Size3D Size, Format Format, Ima
     params.Usage = Util::ToVulkanType(Usage);
     params.Extent = Util::ToVulkanType(Size);
 
-    eastl::array<u32, 2> queueFamilies = {QueueManager.GetFamily(QueueRole::Graphics), QueueManager.GetFamily(QueueRole::Transfer)};
+    eastl::array<u32, 2> queueFamilies = {
+        QueueManager.GetFamily(QueueRole::Graphics), QueueManager.GetFamily(QueueRole::Transfer)
+    };
     params.QueueFamilies = Usage & ImageUsageFlagBits::TransferMask
                                ? queueFamilies
                                : eastl::span<u32>{queueFamilies.data(), 1};
@@ -304,27 +298,17 @@ void VulkanCore::ImageDestroy(ImageHandle Image)
     BindlessManager->DestroyImage(Image);
 }
 
-RenderError VulkanCore::ImageFillFromMemorySync(ImageHandle Image, ByteView Data, Format DataFormat)
+RenderResult VulkanCore::ImageFillFromMemorySync(ImageHandle Image, ByteView Data, Format DataFormat)
 {
     VulkanImage* image = BindlessManager->GetImage(Image);
-    if (!image) return RenderError::ResourceNotFound;
+    if (!image) return RenderResult::ResourceNotFound;
 
     const vk::Format format = Util::ToVulkanType(DataFormat);
     if (format != vk::Format::eUndefined && format != image->GetFormat())
         CRVM_LOG(VulkanLogger, kWarning, "Filling an image with format mismatch.");
 
-    BufferCreateParams params;
-    params.Core = this;
-    VulkanQueue* transferQueue = QueueManager.Get(QueueRole::Transfer);
-    CRVM_ASSERT(transferQueue);
-    eastl::array<u32, 1> transferFamily = {transferQueue->GetFamily()};
-    params.QueueFamilies = transferFamily;
-    params.SizeBytes = Data.size();
-    params.Usage = vk::BufferUsageFlagBits::eTransferSrc;
-    params.Access = BufferAccess::Staging;
-
-    auto bufferRes = VulkanBuffer::Create(params);
-    CRVM_LOG_RETURN_IF(!bufferRes.has_value(), RenderError::InternalError, VulkanLogger, kError, "Failed to upload to image");
+    auto bufferRes = VulkanBuffer::CreateStaging(this, Data.size());
+    CRVM_LOG_RETURN_IF(!bufferRes.has_value(), bufferRes.error(), VulkanLogger, kError, "Failed to upload to image");
     VulkanBuffer buffer = eastl::move(bufferRes.value());
 
     void* staging = buffer.GetMapped();
@@ -333,10 +317,10 @@ RenderError VulkanCore::ImageFillFromMemorySync(ImageHandle Image, ByteView Data
     buffer.Flush();
 
     vk::CommandPoolCreateInfo poolInfo{};
-    poolInfo.queueFamilyIndex = transferFamily[0];
+    //poolInfo.queueFamilyIndex = transferFamily[0];
     poolInfo.flags = vk::CommandPoolCreateFlagBits::eTransient;
     auto commandPoolRes = Device.createCommandPool(poolInfo);
-    CRVM_LOG_RETURN_IF(!commandPoolRes.has_value(), RenderError::InternalError, VulkanLogger, kError, "Failed to upload to image");
+    CRVM_LOG_RETURN_IF(!commandPoolRes.has_value(), RenderResult::InternalError, VulkanLogger, kError, "Failed to upload to image");
     vk::CommandPool pool = commandPoolRes.value;
 
     vk::CommandBufferAllocateInfo cmdInfo{};
@@ -345,11 +329,11 @@ RenderError VulkanCore::ImageFillFromMemorySync(ImageHandle Image, ByteView Data
 
     vk::CommandBuffer cmdBuf;
     vk::Result res = Device.allocateCommandBuffers(&cmdInfo, &cmdBuf);
-    CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, RenderError::InternalError, VulkanLogger, kError, "Failed to upload to image");
+    CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, RenderResult::InternalError, VulkanLogger, kError, "Failed to upload to image");
 
     vk::CommandBufferBeginInfo beginInfo{};
     res = cmdBuf.begin(beginInfo);
-    CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, RenderError::InternalError, VulkanLogger, kError, "Failed to upload to image");
+    CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, RenderResult::InternalError, VulkanLogger, kError, "Failed to upload to image");
 
     vk::ImageMemoryBarrier2 barrier{};
     barrier.srcStageMask = vk::PipelineStageFlagBits2::eNone;
@@ -374,7 +358,7 @@ RenderError VulkanCore::ImageFillFromMemorySync(ImageHandle Image, ByteView Data
     region.bufferRowLength = 0;
     region.bufferImageHeight = 0;
     region.imageSubresource = {vk::ImageAspectFlagBits::eColor, 0, 0, 1};
-    region.imageOffset = vk::Offset3D{ 0, 0, 0 };
+    region.imageOffset = vk::Offset3D{0, 0, 0};
     region.imageExtent = image->GetExtent();
 
     cmdBuf.copyBufferToImage(buffer.GetBuffer(), image->GetImage(), vk::ImageLayout::eTransferDstOptimal, 1, &region);
@@ -404,25 +388,36 @@ RenderError VulkanCore::ImageFillFromMemorySync(ImageHandle Image, ByteView Data
     submitInfo.pCommandBufferInfos = &cmdSubmit;
     submitInfo.commandBufferInfoCount = 1;
 
-    res = transferQueue->Submit(submitInfo, fence);
-    CRVM_ASSERT(res == vk::Result::eSuccess);
+    //res = transferQueue->Submit(submitInfo, fence);
+    //CRVM_ASSERT(res == vk::Result::eSuccess);
 
     Device.waitForFences(1, &fence, true, kMaxTimeout);
 
     Device.destroyFence(fence);
     Device.destroyCommandPool(pool);
 
-    return RenderError::Success;
+    return RenderResult::Success;
 }
 
 ResultValue<Shader::TextureAccessor> VulkanCore::CreateAccessorData(ImageHandle Image, SamplerPreset Sampler)
 {
     VulkanImage* image = BindlessManager->GetImage(Image);
-    CRVM_LOG_RETURN_IF(!image, ResultError(RenderError::ResourceNotFound), VulkanLogger, kError, "Image resource does not exist");
+    CRVM_LOG_RETURN_IF(!image, ResultError(RenderResult::ResourceNotFound), VulkanLogger, kError, "Image resource does not exist");
     u32 ImageSlot = BindlessManager->GetBindlessImageIndex(Image, BindlessAccess::Sampled);
     u32 SamplerSlot = BindlessManager->GetBindlessSamplerIndex(Sampler);
     return Shader::TextureAccessor{ImageSlot, SamplerSlot};
 }
+
+ResultValue<BufferHandle> VulkanCore::BufferCreate(const BufferCreateParams& Params)
+{
+    return BufferManager->CreateBuffer(Params);
+}
+
+void VulkanCore::BufferDestroy(BufferHandle Buffer) { CRVM_ASSERT_MSG(false, "BufferDestroy not implemented"); }
+
+RenderResult VulkanCore::BufferWriteRange(const BufferRange& Range, void* Data, BufferUploadMode Mode) { return RenderResult::InternalError; }
+
+RenderResult VulkanCore::BufferIsReady(BufferHandle Handle) { return RenderResult::InternalError; }
 
 const VulkanPipeline* VulkanCore::FindPipeline(PipelineHandle Pipeline)
 {
@@ -432,22 +427,6 @@ const VulkanPipeline* VulkanCore::FindPipeline(PipelineHandle Pipeline)
         return &it->second;
     }
     return nullptr;
-}
-
-void* VulkanCore::TEST_Test2GetDrawDataDeviceAddr() const
-{
-    return reinterpret_cast<void*>(DrawData->GetDeviceAddress());
-}
-
-void VulkanCore::TEST_Test2ShaderInfo(ImageHandle Image, SamplerPreset Sampler)
-{
-    auto res = CreateAccessorData(Image, Sampler);
-    if (!res.has_value()) return;
-    Shader::TextureAccessor* accessor = &res.value();
-    void* pMapped = DrawData->GetMapped();
-    CRVM_ASSERT(pMapped);
-    std::memcpy(pMapped, accessor, sizeof(Shader::TextureAccessor));
-    DrawData->Flush();
 }
 
 bool VulkanCore::InitInstance()
@@ -662,7 +641,7 @@ bool VulkanCore::SelectSurfaceFormats(vk::SurfaceKHR Surface)
     return true;
 }
 
-RenderError VulkanCore::InitDevice(const eastl::vector<vk::DeviceQueueCreateInfo>& QueueCreateInfos)
+RenderResult VulkanCore::InitDevice(const eastl::vector<vk::DeviceQueueCreateInfo>& QueueCreateInfos)
 {
     vk::DeviceCreateInfo info;
     info.queueCreateInfoCount = static_cast<u32>(QueueCreateInfos.size());
@@ -686,10 +665,10 @@ RenderError VulkanCore::InitDevice(const eastl::vector<vk::DeviceQueueCreateInfo
 
     u32 propertyCount = 0;
     vk::Result res = PhysicalDevice.enumerateDeviceExtensionProperties(nullptr, &propertyCount, nullptr);
-    CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, RenderError::InternalError, VulkanLogger, kError, "Failed to enumerate physical devices.");
+    CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, RenderResult::InternalError, VulkanLogger, kError, "Failed to enumerate physical devices.");
     eastl::vector<vk::ExtensionProperties> properties(propertyCount, vk::ExtensionProperties{});
     res = PhysicalDevice.enumerateDeviceExtensionProperties(nullptr, &propertyCount, properties.data());
-    CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, RenderError::InternalError, VulkanLogger, kError, "Failed to enumerate physical devices.");
+    CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, RenderResult::InternalError, VulkanLogger, kError, "Failed to enumerate physical devices.");
     // TODO check results
 
     auto isSupported = [&properties](eastl::string_view extName) -> bool {
@@ -703,7 +682,7 @@ RenderError VulkanCore::InitDevice(const eastl::vector<vk::DeviceQueueCreateInfo
     for (const auto* reqExt: reqDeviceExtNames)
     {
         CRVM_LOG_RETURN_IF(!isSupported(reqExt),
-                           RenderError::NotSupported,
+                           RenderResult::NotSupported,
                            VulkanLogger,
                            kError,
                            "Required device extension not supported: {}",
@@ -751,7 +730,7 @@ RenderError VulkanCore::InitDevice(const eastl::vector<vk::DeviceQueueCreateInfo
             CRVM_LOG(VulkanLogger, kInfo, "Optional feature is unsupported: {}", desc.Name);
         }
     }
-    if (requiredUnsupported) return RenderError::NotSupported;
+    if (requiredUnsupported) return RenderResult::NotSupported;
 
     info.pNext = &enabledFeatures.get<vk::PhysicalDeviceFeatures2>();
 
@@ -762,13 +741,13 @@ RenderError VulkanCore::InitDevice(const eastl::vector<vk::DeviceQueueCreateInfo
     }
     else
     {
-        return RenderError::InitializationFailed;
+        return RenderResult::InitializationFailed;
     }
     VulkanDispatch.init(Device);
 
     QueueManager.BindQueues(Device);
 
-    return RenderError::Success;
+    return RenderResult::Success;
 }
 #undef ENABLE_FEATURE
 
@@ -836,10 +815,9 @@ void VulkanCore::Teardown()
         const vk::Result res = Device.waitIdle();
         CRVM_ASSERT(res == vk::Result::eSuccess);
 
-        DrawData.reset();
-
         Pipelines.clear();
         ShaderCache.reset();
+        BufferManager.reset();
         BindlessManager.reset();
 
         if (Allocator)

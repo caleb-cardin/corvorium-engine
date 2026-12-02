@@ -115,10 +115,23 @@ public:
         return nullptr;
     }
 
-    u32 GetFamily(QueueRoleFlags Role) const
+    u32 GetFamily(QueueRole Role) const
     {
         CRVM_ASSERT(Bound);
         return Roles[u32(Role)]->Family;
+    }
+
+    ResultValue<u32> GetFirstFamily(QueueRoleFlags Role) const
+    {
+        CRVM_ASSERT(Bound);
+        for (const auto& q : Queues)
+        {
+            if ((q->GetRoleFlags() & Role) == Role)
+            {
+                return q->GetFamily();
+            }
+        }
+        return ResultError(RenderResult::InternalError);
     }
 
 private:

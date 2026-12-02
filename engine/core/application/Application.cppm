@@ -3,7 +3,7 @@ module;
 
 #include "CorvoriumApi.h"
 #include "common/Assert.hpp"
-#include "shaders/TestStruct.h"
+#include "shaders/TestStruct.slangh"
 
 #include "EASTL/string.h"
 #include "EASTL/unique_ptr.h"
@@ -38,7 +38,6 @@ private:
     Log::Logger AppLogger;
     eastl::unique_ptr<Event::GlobalEventBus> EventBus{nullptr};
     eastl::unique_ptr<OS::OSSubsystem> OSSubsys{nullptr};
-    eastl::unique_ptr<Rendering::IRenderCore> Rendering{nullptr};
     eastl::unique_ptr<VFS::VirtualFileSystem> FileSystem{nullptr};
 
     bool Initialized{false};
@@ -51,7 +50,6 @@ Application::Application(eastl::string&& AppName)
     , AppLogger{Name}
     , EventBus{eastl::make_unique<Event::GlobalEventBus>()}
     , OSSubsys{eastl::make_unique<OS::OSSubsystem>(EventBus.get())}
-    , Rendering{Rendering::IRenderCore::CreateRenderCore(Rendering::RenderingAPI::Vulkan)}
     , FileSystem{eastl::make_unique<VFS::VirtualFileSystem>()}
 {
     eastl::string physicalPath = (std::filesystem::current_path()
@@ -67,20 +65,17 @@ Application::Application(eastl::string&& AppName)
     MainWindowHandle = windowManager->NewWindow(1600, 900, Name.c_str());
     if (MainWindowHandle == OS::WindowHandle::kInvalidHandle)
     {
-        Rendering.reset();
         return;
     }
 
-    Rendering::RenderCoreCreateParams params{};
+    Rendering::RenderCreateParams params{};
     params.EventHandler = EventBus.get();
     params.MainWindow = windowManager->GetWindow(MainWindowHandle);
     params.FileProvider = FileSystem.get();
 
     params.ShaderIncludePaths.emplace_back("shaders://");
-    params.ShaderIncludePaths.emplace_back("shaders://include");
     params.ShaderIncludePaths.emplace_back("shaders://include/shaders");
-    params.ShaderIncludePaths.emplace_back("shaders://include/shaders/shared");
-    if (Rendering->Initialize(params) != Rendering::RenderError::Success)
+    if (!Rendering::Renderer::Initialize(Rendering::RenderingAPI::Vulkan, params))
     {
         return;
     }
@@ -95,57 +90,14 @@ bool Application::IsInitialized() const
 
 void Application::Run()
 {
-    Rendering::ResultValue<Rendering::ShaderHandle> shaderRes = Rendering->ShaderCreate("shaders://Test2.slang");
-    if (!shaderRes.has_value()) return;
-
-    Rendering::GraphicsPipelineCreateParams graphicsParams{};
-    graphicsParams.Module = shaderRes.value();
-    graphicsParams.ColorBlend = Rendering::ColorBlendType::None;
-    graphicsParams.DepthTest = Rendering::DepthTestType::Opaque;
-    graphicsParams.Primitive = Rendering::PrimitiveType::TriangleList;
-
-    Rendering::ResultValue<Rendering::PipelineHandle> pipelineRes = Rendering->PipelineCreate(graphicsParams);
-    if (!pipelineRes.has_value()) return;
-
-    Rendering::ImageHandle image{}; {
-        auto imageFileRes = FileSystem->ReadFile("images://test2.png");
-        if (!imageFileRes.has_value()) return;
-        auto imageRes = IO::Image::DecodeImage(imageFileRes.value());
-        if (!imageRes.has_value()) return;
-        IO::ImageData imageData = eastl::move(imageRes.value());
-
-        Rendering::ImageUsageFlags flags = Rendering::ImageUsageFlagBits::ShaderResource | Rendering::ImageUsageFlagBits::Upload;
-
-        auto gpuImageRes = Rendering->ImageCreate(Rendering::Size2D{imageData.Width, imageData.Height}, Rendering::Format::RGBA8_Srgb, flags);
-        if (!gpuImageRes.has_value()) return;
-        image = gpuImageRes.value();
-
-        Rendering::RenderError err = Rendering->ImageFillFromMemorySync(image, imageData.Data, Rendering::Format::RGBA8_Srgb);
-        if (err != Rendering::RenderError::Success) return;
-    }
-
-    Rendering->TEST_Test2ShaderInfo(image, Rendering::SamplerPreset::LinearClamp);
-
+    Rendering::Renderer* R = Rendering::Renderer::Get();
     while (!OSSubsys->GetWindowManager()->IsWindowClosed(MainWindowHandle))
     {
         OS::WindowManager::PollEvents();
 
-        if (!OSSubsys->GetWindowManager()->IsWindowClosed(MainWindowHandle) &&
-            Rendering->BeginFrame(MainWindowHandle) == Rendering::RenderError::Success)
+        if (R->BeginFrame(MainWindowHandle))
         {
-            auto cb = Rendering->AllocateCommandBuffer(MainWindowHandle, 0);
-            if (cb.has_value() && cb->Begin())
-            {
-                cb->BeginRendering();
-                cb->BindGraphicsPipeline(pipelineRes.value());
-                cb->TESTING_DrawTexturedTriangle();
-                cb->EndRendering();
-                bool success = cb->End();
-                CRVM_ASSERT(success);
-            }
-
-            const Rendering::RenderError err = Rendering->EndFrame(MainWindowHandle);
-            CRVM_ASSERT(err == Rendering::RenderError::Success);
+            R->EndFrame(MainWindowHandle);
         }
     }
 }

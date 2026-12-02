@@ -2,7 +2,7 @@
 #ifndef TEST_STRUCT_H
 #define TEST_STRUCT_H
 
-#include "shaders/shared/SharedDef.slangh"
+#include "shaders/SharedDef.h"
 
 SHADER_NAMESPACE_OPEN
 

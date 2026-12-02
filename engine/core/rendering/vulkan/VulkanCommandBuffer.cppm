@@ -3,7 +3,7 @@ module;
 #include "common/Assert.hpp"
 #include "common/Logging.hpp"
 
-#include "shaders/shared/SharedDef.slangh"
+#include "shaders/SharedDef.h"
 
 module Rendering:VulkanCommandBuffer;
 import vulkan;
@@ -86,22 +86,6 @@ public:
         scissor.extent = scExtent;
 
         CmdBuf.setScissor(0, 1, &scissor);
-    }
-
-    void TESTING_DrawTriangle()
-    {
-        CmdBuf.draw(3, 1, 0, 0);
-    }
-
-    void TESTING_DrawTexturedTriangle()
-    {
-        void* pDraw = Core->TEST_Test2GetDrawDataDeviceAddr();
-        Shader::PushData pd{};
-        pd.pFrame = nullptr;
-        pd.pDraw = pDraw;
-        CmdBuf.pushConstants(Core->GetBindlessManager()->GetPipelineLayout(), vk::ShaderStageFlagBits::eAll, 0, sizeof(Shader::PushData), &pd);
-
-        CmdBuf.draw(6, 1, 0, 0);
     }
 
     void DrawMesh(MeshHandle Mesh) const

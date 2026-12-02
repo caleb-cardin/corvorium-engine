@@ -1,7 +1,7 @@
 // Copyright © 2026 Caleb Cardin. All rights reserved.
-#include "shaders/shared/Bindless.slangh"
+#include "shaders/Bindless.h"
 
-#include "shaders/TestStruct.h"
+#include "shaders/TestStruct.slangh"
 
 static const float2 kPositions[6] = float2[6](
     float2(-0.66, -0.66),

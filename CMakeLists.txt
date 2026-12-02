@@ -23,7 +23,10 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_SCAN_FOR_MODULES ON)
 set(CMAKE_CXX_MODULE_STD ON)
 
-set(CMAKE_CORVORIUM_RESOURCES_DIR "${CMAKE_CURRENT_SOURCE_DIR}/resources")
+include(cmake/CorvoriumRuntime.cmake)
+
+set(CORVORIUM_RESOURCES_DIR "${CMAKE_CURRENT_SOURCE_DIR}/resources")
+set(CORVORIUM_ENGINE_SHADER_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/engine/core/rendering/shader/include")
 
 add_subdirectory(engine)
 add_subdirectory(test/testApp)

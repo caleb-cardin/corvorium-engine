@@ -2,7 +2,7 @@
 #ifndef BINDLESS_H
 #define BINDLESS_H
 
-#include "SharedDef.slangh"
+#include "SharedDef.h"
 
 #ifdef __cplusplus
 #include "EASTL/array.h"

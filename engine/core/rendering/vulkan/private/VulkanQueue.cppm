@@ -97,7 +97,7 @@ ResultValue<QueueManager> QueueManager::Create(vk::PhysicalDevice PhysDevice,
 
     if (!graphicsFound || !transferFound || !computeFound || !presentFound)
     {
-        return ResultError(RenderError::NotSupported);
+        return ResultError(RenderResult::NotSupported);
     }
 
     struct QueueSlot {

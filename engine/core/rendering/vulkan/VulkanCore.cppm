@@ -1,7 +1,7 @@
 // Copyright © 2026 Caleb Cardin. All rights reserved.
 module;
 
-#include "shaders/shared/SharedDef.slangh"
+#include "shaders/SharedDef.h"
 
 #include "EASTL/bitset.h"
 #include "EASTL/fixed_hash_set.h"
@@ -18,6 +18,7 @@ import :VulkanSwapchain;
 import :VulkanPipeline;
 import :VulkanQueue;
 import :VulkanBindlessManager;
+import :VulkanBufferManager;
 import :VulkanShaderCache;
 
 namespace Corvorium::Rendering::Vulkan {
@@ -59,15 +60,13 @@ public:
 
     ~VulkanCore() override;
 
-    [[nodiscard]] RenderError Initialize(const RenderCoreCreateParams& Params) override;
+    [[nodiscard]] bool Initialize(const RenderCreateParams& Params) override;
 
-    [[nodiscard]] bool IsInitialized() const override { return Initialized; }
+    [[nodiscard]] RenderResult InitializeWindow(OS::Window* Window) override;
 
-    [[nodiscard]] RenderError InitializeWindow(OS::Window* Window) override;
-
-    [[nodiscard]] RenderError BeginFrame(OS::WindowHandle Window) override;
+    [[nodiscard]] RenderResult BeginFrame(OS::WindowHandle Window) override;
     [[nodiscard]] ResultValue<CommandBuffer> AllocateCommandBuffer(OS::WindowHandle Window, i32 Priority) override;
-    [[nodiscard]] RenderError EndFrame(OS::WindowHandle Window) override;
+    [[nodiscard]] RenderResult EndFrame(OS::WindowHandle Window) override;
 
     [[nodiscard]] ResultValue<ShaderHandle> ShaderCreate(const eastl::string& Name) override;
 
@@ -76,10 +75,14 @@ public:
     [[nodiscard]] ResultValue<ImageHandle> ImageCreate(Size2D Size, Format Format, ImageUsageFlags Usage) override;
     [[nodiscard]] ResultValue<ImageHandle> ImageCreate(Size3D Size, Format Format, ImageUsageFlags Usage) override;
     void ImageDestroy(ImageHandle Image) override;
-    [[nodiscard]] RenderError ImageFillFromMemorySync(ImageHandle Image, ByteView Data, Format DataFormat) override;
+    [[nodiscard]] RenderResult ImageFillFromMemorySync(ImageHandle Image, ByteView Data, Format DataFormat) override;
 
     [[nodiscard]] ResultValue<Shader::TextureAccessor> CreateAccessorData(ImageHandle Image, SamplerPreset Sampler) override;
-    void TEST_Test2ShaderInfo(ImageHandle Image, SamplerPreset Sampler) override;
+
+    [[nodiscard]] ResultValue<BufferHandle> BufferCreate(const BufferCreateParams& Params) override;
+    [[nodiscard]] void BufferDestroy(BufferHandle Buffer) override;
+    [[nodiscard]] RenderResult BufferWriteRange(const BufferRange& Range, void* Data, BufferUploadMode Mode) override;
+    [[nodiscard]] RenderResult BufferIsReady(BufferHandle Handle) override;
 
     // ==================================================================
     // VulkanCore methods
@@ -88,6 +91,11 @@ public:
     [[nodiscard]] vk::Instance GetInstance() const { return Instance; }
     [[nodiscard]] vk::PhysicalDevice GetPhysicalDevice() const { return PhysicalDevice; }
     [[nodiscard]] vk::Device GetDevice() const { return Device; }
+
+    [[nodiscard]] u32 GetQueueFamily(QueueRole Role) const { return QueueManager.GetFamily(Role); }
+    [[nodiscard]] ResultValue<u32> GetQueueFamily(QueueRoleFlags Flags) const { return QueueManager.GetFirstFamily(Flags); }
+    [[nodiscard]] VulkanQueue* GetQueue(QueueRole Role) const { return QueueManager.Get(Role); };
+
     [[nodiscard]] VmaAllocator GetAllocator() const { return Allocator; }
 
     [[nodiscard]] const VulkanConfig& GetConfig() const {return Config;}
@@ -97,14 +105,11 @@ public:
 
     [[nodiscard]] const VulkanPipeline* FindPipeline(PipelineHandle Pipeline);
 
-    void* TEST_Test2GetDrawDataDeviceAddr() const;
-
 private:
     Event::GlobalEventBus* EventBus{nullptr};
     FileSystem::IFileProvider* FileProvider{nullptr};
     vk::Instance Instance{nullptr};
     vk::DebugUtilsMessengerEXT DebugMessenger{nullptr};
-    bool Initialized{false};
 
     vk::PhysicalDevice PhysicalDevice{nullptr};
     vk::Device Device{nullptr};
@@ -120,19 +125,17 @@ private:
     eastl::vector_map<OS::WindowHandle, VulkanSwapchain> Swapchains{};
 
     eastl::unique_ptr<VulkanBindlessManager> BindlessManager{};
+    eastl::unique_ptr<VulkanBufferManager> BufferManager{};
 
     eastl::unique_ptr<VulkanShaderCache> ShaderCache{};
 
     eastl::hash_map<PipelineHandle, VulkanPipeline, HandleHash> Pipelines{};
 
-    // TEMP testing - only support minimal shader parameters for a single shader of TestStruct.h data. More will come after buffer rework.
-    eastl::unique_ptr<VulkanBuffer> DrawData{};
-
     [[nodiscard]] bool InitInstance();
     [[nodiscard]] bool SelectPhysicalDevice();
     [[nodiscard]] void SetBindlessLimits();
     [[nodiscard]] bool SelectSurfaceFormats(vk::SurfaceKHR Surface);
-    [[nodiscard]] RenderError InitDevice(const eastl::vector<vk::DeviceQueueCreateInfo>& QueueCreateInfos);
+    [[nodiscard]] RenderResult InitDevice(const eastl::vector<vk::DeviceQueueCreateInfo>& QueueCreateInfos);
     [[nodiscard]] bool InitAllocator();
     [[nodiscard]] bool InitPipelineCache();
 

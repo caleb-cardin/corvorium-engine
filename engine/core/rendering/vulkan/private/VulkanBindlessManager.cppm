@@ -3,8 +3,8 @@ module;
 
 #include "common/Assert.hpp"
 #include "common/Logging.hpp"
-#include "shaders/shared/Bindless.slangh"
-#include "shaders/TestStruct.h"
+#include "shaders/Bindless.h"
+#include "shaders/TestStruct.slangh"
 
 #include "EASTL/array.h"
 #include "EASTL/fixed_hash_map.h"
@@ -110,7 +110,7 @@ ResultValue<VulkanBindlessManager> VulkanBindlessManager::Create(VulkanCore* Cor
 
         auto res = device.createDescriptorSetLayout(info);
         CRVM_LOG_RETURN_IF(!res.has_value(),
-                           ResultError(RenderError::InitializationFailed),
+                           ResultError(RenderResult::InitializationFailed),
                            VulkanLogger,
                            kError,
                            "Failed to create bindless descriptor layout.");
@@ -131,7 +131,7 @@ ResultValue<VulkanBindlessManager> VulkanBindlessManager::Create(VulkanCore* Cor
 
         auto res = device.createPipelineLayout(info);
         CRVM_LOG_RETURN_IF(!res.has_value(),
-                           [&]() {device.destroyDescriptorSetLayout(dsLayout); return ResultError(RenderError::InitializationFailed);}(),
+                           [&]() {device.destroyDescriptorSetLayout(dsLayout); return ResultError(RenderResult::InitializationFailed);}(),
                            VulkanLogger,
                            kError,
                            "Failed to create bindless descriptor layout.");
@@ -161,7 +161,7 @@ ResultValue<VulkanBindlessManager> VulkanBindlessManager::Create(VulkanCore* Cor
                            [&]() {
                            device.destroyPipelineLayout(pLayout);
                            device.destroyDescriptorSetLayout(dsLayout);
-                           return ResultError(RenderError::InitializationFailed);
+                           return ResultError(RenderResult::InitializationFailed);
                            }(),
                            VulkanLogger,
                            kError,
@@ -181,7 +181,7 @@ ResultValue<VulkanBindlessManager> VulkanBindlessManager::Create(VulkanCore* Cor
                            device.destroyDescriptorPool(pool);
                            device.destroyPipelineLayout(pLayout);
                            device.destroyDescriptorSetLayout(dsLayout);
-                           return ResultError(RenderError::InitializationFailed);
+                           return ResultError(RenderResult::InitializationFailed);
                            }(),
                            VulkanLogger,
                            kError,
@@ -202,8 +202,8 @@ ResultValue<VulkanBindlessManager> VulkanBindlessManager::Create(VulkanCore* Cor
         manager.BindlessSlotAlloc.emplace_back(SlotAllocator(bindlessCounts[static_cast<u32>(desc.Type)]));
     }
 
-    RenderError err = manager.CreateSamplerDescriptors();
-    if (err != RenderError::Success) return ResultError(err);
+    RenderResult err = manager.CreateSamplerDescriptors();
+    if (err != RenderResult::Success) return ResultError(err);
 
     return manager;
 }
@@ -339,7 +339,7 @@ void VulkanBindlessManager::UpdateAndFlushDescriptors()
     PendingDescriptorWrites.clear();
 }
 
-RenderError VulkanBindlessManager::CreateSamplerDescriptors()
+RenderResult VulkanBindlessManager::CreateSamplerDescriptors()
 {
     const bool anisotropyEnabled = Core->GetConfig().DeviceFeatures.IsEnabled(Features::Features::SamplerAnisotropy);
     float maxAnisotropy = 16.0f; {
@@ -355,20 +355,20 @@ RenderError VulkanBindlessManager::CreateSamplerDescriptors()
     info.minLod = 0;
     info.maxLod = vk::LodClampNone;
 
-    auto makeSampler = [&](SamplerPreset Preset, Shader::BindlessResourceType ResType) -> RenderError {
+    auto makeSampler = [&](SamplerPreset Preset, Shader::BindlessResourceType ResType) -> RenderResult {
         auto res = device.createSampler(info);
-        CRVM_LOG_RETURN_IF(!res.has_value(), RenderError::InitializationFailed, VulkanLogger, kError, "Failed to create sampler preset");
+        CRVM_LOG_RETURN_IF(!res.has_value(), RenderResult::InitializationFailed, VulkanLogger, kError, "Failed to create sampler preset");
         u32 slot = BindlessSlotAlloc[static_cast<u32>(ResType)].Acquire();
         CRVM_ASSERT(slot != kInvalidIndex);
         auto [it, success] = Samplers.try_emplace(Preset, eastl::move(res.value));
-        CRVM_LOG_RETURN_IF(!success, RenderError::InitializationFailed, VulkanLogger, kError, "Failed to create sampler preset");
+        CRVM_LOG_RETURN_IF(!success, RenderResult::InitializationFailed, VulkanLogger, kError, "Failed to create sampler preset");
 
         PendingWrite& write = PendingDescriptorWrites.emplace_back();
         write.Type = ResType;
         write.Slot = slot;
         write.Sampler = it->second.Sampler;
 
-        return RenderError::Success;
+        return RenderResult::Success;
     };
 
 
@@ -378,23 +378,23 @@ RenderError VulkanBindlessManager::CreateSamplerDescriptors()
     info.mipmapMode = vk::SamplerMipmapMode::eLinear;
     info.maxAnisotropy = 1.0f;
     auto err = makeSampler(SamplerPreset::LinearClamp, Shader::BindlessResourceType::Sampler);
-    if (err != RenderError::Success) return err;
+    if (err != RenderResult::Success) return err;
 
     // SamplerPreset::LinearWrap
     info.addressModeU = info.addressModeV = info.addressModeW = vk::SamplerAddressMode::eRepeat;
     err = makeSampler(SamplerPreset::LinearWrap, Shader::BindlessResourceType::Sampler);
-    if (err != RenderError::Success) return err;
+    if (err != RenderResult::Success) return err;
 
     // SamplerPreset::NearestWrap
     info.magFilter = info.minFilter = vk::Filter::eNearest;
     info.mipmapMode = vk::SamplerMipmapMode::eNearest;
     err = makeSampler(SamplerPreset::NearestWrap, Shader::BindlessResourceType::Sampler);
-    if (err != RenderError::Success) return err;
+    if (err != RenderResult::Success) return err;
 
     // SamplerPreset::NearestClamp
     info.addressModeU = info.addressModeV = info.addressModeW = vk::SamplerAddressMode::eClampToEdge;
     err = makeSampler(SamplerPreset::NearestClamp, Shader::BindlessResourceType::Sampler);
-    if (err != RenderError::Success) return err;
+    if (err != RenderResult::Success) return err;
 
     // SamplerPreset::Anisotropic
     info.magFilter = info.minFilter = vk::Filter::eLinear;
@@ -402,7 +402,7 @@ RenderError VulkanBindlessManager::CreateSamplerDescriptors()
     info.mipmapMode = vk::SamplerMipmapMode::eLinear;
     info.maxAnisotropy = maxAnisotropy;
     err = makeSampler(SamplerPreset::Anisotropic, Shader::BindlessResourceType::Sampler);
-    if (err != RenderError::Success) return err;
+    if (err != RenderResult::Success) return err;
 
     // SamplerPreset::ShadowCompare
     info.magFilter = info.minFilter = vk::Filter::eLinear;
@@ -412,9 +412,9 @@ RenderError VulkanBindlessManager::CreateSamplerDescriptors()
     info.compareEnable = true;
     info.compareOp = vk::CompareOp::eLessOrEqual;
     err = makeSampler(SamplerPreset::ShadowCompare, Shader::BindlessResourceType::Sampler);
-    if (err != RenderError::Success) return err;
+    if (err != RenderResult::Success) return err;
 
-    return RenderError::Success;
+    return RenderResult::Success;
 }
 
 void VulkanBindlessManager::FlushPendingDestruction(const u32 FrameIndex)

@@ -17,23 +17,10 @@ namespace Corvorium::Rendering::Vulkan {
 
 class VulkanCore;
 
-enum class BufferAccess {
-    Staging,
-    Bindless
-};
-
-struct BufferCreateParams {
-    VulkanCore* Core{nullptr};
-    BufferAccess Access{};
-    vk::BufferUsageFlags Usage{};
-    vk::DeviceSize SizeBytes{};
-    eastl::span<u32> QueueFamilies{};
-    bool IsDedicated;
-};
-
 class VulkanBuffer {
 public:
-    static ResultValue<VulkanBuffer> Create(const BufferCreateParams& Params);
+    static ResultValue<VulkanBuffer> Create(VulkanCore* Core, const BufferCreateParams& Params);
+    static ResultValue<VulkanBuffer> CreateStaging(VulkanCore* Core, u64 SizeBytes);
 
     VulkanBuffer(const VulkanBuffer& Other) = delete;
     VulkanBuffer& operator=(const VulkanBuffer& Other) = delete;
@@ -45,19 +32,20 @@ public:
 
     [[nodiscard]] vk::Buffer GetBuffer() const {return Buffer;}
     [[nodiscard]] void* GetMapped() const {return MappedMemory;}
-    void Flush() const;
     [[nodiscard]] vk::DeviceAddress GetDeviceAddress() const {return DeviceAddress;}
 
+    void Flush(u64 Size = 0, u64 Offset = 0) const;
+    void Invalidate(u64 Size = 0, u64 Offset = 0) const;
+
 private:
-    Auto<VulkanCore*> Core{nullptr};
     Auto<vk::Buffer> Buffer{nullptr};
+    Auto<VmaAllocator> Allocator{nullptr};
     Auto<VmaAllocation> Allocation{nullptr};
 
     Auto<void*> MappedMemory{nullptr};
     vk::DeviceAddress DeviceAddress{0};
 
-    VkDeviceSize Offset{};
-    VkDeviceSize Size{};
+    vk::DeviceSize Size{};
 
     VulkanBuffer() = default;
 };

@@ -45,11 +45,11 @@ ResultValue<VulkanPipeline> VulkanPipeline::CreateGraphics(const VulkanGraphicsP
             .SetDepthTestType(Params.External.DepthTest);
 
     ResultValue<vk::GraphicsPipelineCreateInfo> result = builder.Build();
-    CRVM_LOG_RETURN_IF(!result.has_value(), ResultError(RenderError::InvalidParameters), VulkanLogger, kError, "Failed to create pipeline");
+    CRVM_LOG_RETURN_IF(!result.has_value(), ResultError(RenderResult::InvalidParameters), VulkanLogger, kError, "Failed to create pipeline");
 
     auto pipelineResult = Params.Core->GetDevice().createGraphicsPipeline(Params.PipelineCache, result.value());
     CRVM_LOG_RETURN_IF(!pipelineResult.has_value(),
-                       ResultError(RenderError::InitializationFailed),
+                       ResultError(RenderResult::InitializationFailed),
                        VulkanLogger,
                        kError,
                        "Failed to create pipeline");
@@ -61,14 +61,14 @@ ResultValue<VulkanPipeline> VulkanPipeline::CreateGraphics(const VulkanGraphicsP
 ResultValue<VulkanPipeline> VulkanPipeline::CreateCompute(const ComputePipelineCreateParams& Params)
 {
     CRVM_ASSERT_MSG(false, "Vulkan compute pipeline creation not implemented");
-    return ResultError(RenderError::InternalError);
+    return ResultError(RenderResult::InternalError);
 }
 
 
 ResultValue<VulkanPipeline> VulkanPipeline::CreateRaytracing(const RaytracingPipelineCreateParams& Params)
 {
     CRVM_ASSERT_MSG(false, "Vulkan raytracing pipeline creation not implemented");
-    return ResultError(RenderError::InternalError);
+    return ResultError(RenderResult::InternalError);
 }
 
 VulkanPipeline::~VulkanPipeline()

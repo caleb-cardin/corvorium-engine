@@ -1,11 +1,10 @@
 // Copyright © 2026 Caleb Cardin. All rights reserved.
 module;
 
-#include "shaders/shared/Bindless.slangh"
 #include "common/Assert.hpp"
 #include "common/Logging.hpp"
 
-#include "shaders/shared/Bindless.slangh"
+#include "shaders/Bindless.h"
 
 #include "slang/slang.h"
 #include "slang/slang-com-ptr.h"

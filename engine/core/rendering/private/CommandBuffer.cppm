@@ -50,16 +50,6 @@ void CommandBuffer::BindGraphicsPipeline(PipelineHandle Pipeline) const
     CB_CALL(BindGraphicsPipeline, Pipeline);
 }
 
-void CommandBuffer::TESTING_DrawTriangle() const
-{
-    CB_CALL(TESTING_DrawTriangle);
-}
-
-void CommandBuffer::TESTING_DrawTexturedTriangle() const
-{
-    CB_CALL(TESTING_DrawTexturedTriangle);
-}
-
 void CommandBuffer::DrawMesh(MeshHandle Mesh) const
 {
     CB_CALL(DrawMesh, Mesh);
