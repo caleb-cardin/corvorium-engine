@@ -22,25 +22,17 @@ VulkanShaderCache::~VulkanShaderCache()
     }
 }
 
-ResultValue<VulkanShaderCache> VulkanShaderCache::Create(vk::Device InDevice,
-                                                         FileSystem::IFileProvider* InFileProvider,
-                                                         const eastl::vector<eastl::string>& IncludePaths)
+ResultValue<VulkanShaderCache> VulkanShaderCache::Create(vk::Device InDevice, const eastl::vector<eastl::string>& IncludePaths)
 {
     namespace SC = ShaderCompiler;
 
     SC::ShaderCompiler::Initialize();
 
     CRVM_ASSERT(InDevice);
-    CRVM_ASSERT(InFileProvider);
     CRVM_ASSERT(SC::ShaderCompiler::IsInitialized());
 
     ShaderCompiler::EnvironmentSettings Env{};
-    for (const auto& vPath: IncludePaths)
-    {
-        auto resultPath = InFileProvider->ResolveVirtualPath(vPath);
-        CRVM_LOG_CONTINUE_IF(!resultPath.has_value(), VulkanLogger, kWarning, "Shader cache ignoring search path: {}", vPath.c_str());
-        Env.SearchPaths.emplace_back(eastl::move(resultPath.value()));
-    }
+    Env.SearchPaths = IncludePaths;
     SC::ResultValue<SC::CompileContext> result = SC::ShaderCompiler::CreateCompileContext(Env);
     CRVM_LOG_RETURN_IF(!result.has_value(),
                        ResultError(RenderResult::InitializationFailed),
@@ -48,14 +40,11 @@ ResultValue<VulkanShaderCache> VulkanShaderCache::Create(vk::Device InDevice,
                        kError,
                        "Failed to create shader compiler context.");
 
-    return VulkanShaderCache{InDevice, InFileProvider, eastl::make_unique<SC::CompileContext>(eastl::move(result.value()))};
+    return VulkanShaderCache{InDevice, eastl::make_unique<SC::CompileContext>(eastl::move(result.value()))};
 }
 
-VulkanShaderCache::VulkanShaderCache(vk::Device InDevice,
-                                     FileSystem::IFileProvider* InFileProvider,
-                                     eastl::unique_ptr<ShaderCompiler::CompileContext>&& CompileContext)
+VulkanShaderCache::VulkanShaderCache(vk::Device InDevice, eastl::unique_ptr<ShaderCompiler::CompileContext>&& CompileContext)
     : Device{InDevice}
-    , FileProvider{InFileProvider}
     , DefaultCompileContext{eastl::move(CompileContext)}
 {
 
@@ -77,10 +66,9 @@ ResultValue<const VulkanShader*> VulkanShaderCache::GetOrCreateShader(const east
     }
 
     namespace SC = ShaderCompiler;
-    FileSystem::ResultValue<eastl::string> fileResult = FileProvider->ResolveVirtualPath(ShaderPath);
-    CRVM_LOG_RETURN_IF(!fileResult.has_value(), ResultError(RenderResult::ResourceNotFound), VulkanLogger, kError, "Failed to find shader.");
-    SC::ResultValue<SC::ShaderProgram> result = CompileContext->Compile(fileResult.value());
-    CRVM_LOG_RETURN_IF(!fileResult.has_value(),
+
+    SC::ResultValue<SC::ShaderProgram> result = CompileContext->Compile(ShaderPath);
+    CRVM_LOG_RETURN_IF(!result.has_value(),
                        ResultError(RenderResult::ShaderCompilationFailure),
                        VulkanLogger,
                        kError,
@@ -93,7 +81,7 @@ ResultValue<const VulkanShader*> VulkanShaderCache::GetOrCreateShader(const east
     shaderInfo.pCode = program.GetByteCode().data();
 
     vk::ResultValue<vk::ShaderModule> moduleResult = Device.createShaderModule(shaderInfo);
-    CRVM_LOG_RETURN_IF(!fileResult.has_value(),
+    CRVM_LOG_RETURN_IF(!moduleResult.has_value(),
                        ResultError(RenderResult::ShaderCompilationFailure),
                        VulkanLogger,
                        kError,
@@ -110,6 +98,7 @@ ResultValue<const VulkanShader*> VulkanShaderCache::GetOrCreateShader(const east
 
     shader.Handle = ShaderHandle::New();
     const auto& shaderElement = HandleToShaderMap.emplace_back_unsorted(shader.Handle, eastl::move(shader));
+    FileToHandleMap.emplace(ShaderPath.c_str(), shader.Handle);
     return &shaderElement.second;
 }
 

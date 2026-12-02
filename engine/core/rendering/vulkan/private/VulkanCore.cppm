@@ -32,12 +32,7 @@ VulkanCore::~VulkanCore()
 
 bool VulkanCore::Initialize(const RenderCreateParams& Params)
 {
-    CRVM_ASSERT(Params.EventHandler);
     CRVM_ASSERT(Params.MainWindow);
-    CRVM_ASSERT(Params.FileProvider);
-
-    EventBus = Params.EventHandler;
-    FileProvider = Params.FileProvider;
 
     if (!InitInstance())
     {
@@ -100,7 +95,7 @@ bool VulkanCore::Initialize(const RenderCreateParams& Params)
     }
     BufferManager = eastl::make_unique<VulkanBufferManager>(eastl::move(bufferRes.value()));
 
-    auto shaderCacheResult = VulkanShaderCache::Create(Device, FileProvider, Params.ShaderIncludePaths);
+    auto shaderCacheResult = VulkanShaderCache::Create(Device, Params.ShaderIncludePaths);
     if (!shaderCacheResult.has_value())
     {
         Teardown();
@@ -121,17 +116,6 @@ bool VulkanCore::Initialize(const RenderCreateParams& Params)
         Teardown();
         return false;
     }
-
-    EventBus->Subscribe<OS::WindowFramebufferResizeEvent>(
-        [this](const OS::WindowFramebufferResizeEvent& Event)-> bool {
-            return this->HandleFramebufferResized(Event);
-        },
-        Event::GlobalEventCategory::First);
-    EventBus->Subscribe<OS::WindowCloseEvent>(
-        [this](const OS::WindowCloseEvent& Event)-> bool {
-            return this->HandleWindowClosed(Event);
-        },
-        Event::GlobalEventCategory::First);
 
     return true;
 }
@@ -154,6 +138,26 @@ RenderResult VulkanCore::InitializeWindow(OS::Window* Window)
     Swapchains.emplace_back_unsorted(Window->GetHandle(), VulkanSwapchain::CreateInitializedSwapchain(params));
 
     return RenderResult::Success;
+}
+
+bool VulkanCore::OnFramebufferResized(const OS::WindowFramebufferResizeEvent& Event)
+{
+    if (auto it = Swapchains.find(Event.Window); it != Swapchains.end())
+    {
+        it->second.OnWindowResized(Event.Width, Event.Height);
+    }
+    return false;
+}
+
+bool VulkanCore::OnWindowClosed(const OS::WindowCloseEvent& Event)
+{
+    const vk::Result res = Device.waitIdle();
+    CRVM_ASSERT(res == vk::Result::eSuccess);
+    if (Swapchains.contains(Event.Window))
+    {
+        Swapchains.erase(Event.Window);
+    }
+    return false;
 }
 
 RenderResult VulkanCore::BeginFrame(OS::WindowHandle Window)
@@ -388,8 +392,9 @@ RenderResult VulkanCore::ImageFillFromMemorySync(ImageHandle Image, ByteView Dat
     submitInfo.pCommandBufferInfos = &cmdSubmit;
     submitInfo.commandBufferInfoCount = 1;
 
-    //res = transferQueue->Submit(submitInfo, fence);
-    //CRVM_ASSERT(res == vk::Result::eSuccess);
+    auto* transferQueue = QueueManager.Get(QueueRole::Transfer);
+    res = transferQueue->Submit(submitInfo, fence);
+    CRVM_ASSERT(res == vk::Result::eSuccess);
 
     Device.waitForFences(1, &fence, true, kMaxTimeout);
 
@@ -842,26 +847,6 @@ void VulkanCore::Teardown()
         Instance.destroy();
         Instance = nullptr;
     }
-}
-
-bool VulkanCore::HandleFramebufferResized(const OS::WindowFramebufferResizeEvent& Event)
-{
-    if (auto it = Swapchains.find(Event.Window); it != Swapchains.end())
-    {
-        it->second.OnWindowResized(Event.Width, Event.Height);
-    }
-    return true;
-}
-
-bool VulkanCore::HandleWindowClosed(const OS::WindowCloseEvent& Event)
-{
-    const vk::Result res = Device.waitIdle();
-    CRVM_ASSERT(res == vk::Result::eSuccess);
-    if (Swapchains.contains(Event.Window))
-    {
-        Swapchains.erase(Event.Window);
-    }
-    return true;
 }
 
 eastl::vector<u8> VulkanCore::LoadPipelineCacheData() const

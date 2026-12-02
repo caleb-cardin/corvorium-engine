@@ -23,11 +23,11 @@ import Flags;
 namespace Corvorium::ShaderCompiler {
 // TODO bindless refactor
 
-ResultValue<ShaderProgram> CompileContext::Compile(const eastl::string& File) const
+ResultValue<ShaderProgram> CompileContext::Compile(const eastl::string& FilePath) const
 {
     CRVM_ASSERT(Session.get());
     Slang::ComPtr<slang::IBlob> diagnostics;
-    Slang::ComPtr<slang::IModule> module{Session->loadModule(File.c_str(), diagnostics.writeRef())};
+    Slang::ComPtr<slang::IModule> module{Session->loadModule(FilePath.c_str(), diagnostics.writeRef())};
     CRVM_LOG_RETURN_IF(!module,
                        ResultError(ShaderCompilerError::ShaderCompileFailure),
                        ShaderCompilerLogger,
@@ -88,15 +88,14 @@ ResultValue<ShaderProgram> CompileContext::Compile(const eastl::string& File) co
     shader.ByteCode.resize(byteCodeBlob->getBufferSize());
     std::memcpy(shader.ByteCode.data(), byteCodeBlob->getBufferPointer(), byteCodeBlob->getBufferSize());
 
-    ResultValue<BindlessShaderReflection> result = BindlessReflect(linkedProg, File);
+    ResultValue<BindlessShaderReflection> result = BindlessReflect(linkedProg);
     CRVM_LOG_RETURN_IF(!result.has_value(), ResultError(result.error()), ShaderCompilerLogger, kError, "Shader reflection failed.");
     shader.ReflectionLayout = eastl::move(result.value());
 
     return shader;
 }
 
-ResultValue<BindlessShaderReflection> CompileContext::BindlessReflect(Slang::ComPtr<slang::IComponentType>& LinkedProgram,
-                                                                      const eastl::string& File) const
+ResultValue<BindlessShaderReflection> CompileContext::BindlessReflect(Slang::ComPtr<slang::IComponentType>& LinkedProgram) const
 {
     Slang::ComPtr<slang::IBlob> diagnostics{};
     slang::ProgramLayout* programLayout = LinkedProgram->getLayout(0, diagnostics.writeRef());

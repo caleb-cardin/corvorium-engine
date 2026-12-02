@@ -60,6 +60,7 @@ ResultValue<QueueManager> QueueManager::Create(vk::PhysicalDevice PhysDevice,
                     presentFound = true;
                     roleFamilies[u32(QueueRole::Present)] = i;
                     roleFlags[u32(QueueRole::Present)] = FromVulkanType(prop.queueFlags);
+                    roleFlags[u32(QueueRole::Graphics)] |= QueueRoleFlagBits::Present;
                 }
             }
             else
@@ -88,7 +89,7 @@ ResultValue<QueueManager> QueueManager::Create(vk::PhysicalDevice PhysDevice,
             {
                 presentFound = true;
                 roleFamilies[u32(QueueRole::Present)] = i;
-                roleFlags[u32(QueueRole::Present)] = FromVulkanType(prop.queueFlags);
+                roleFlags[u32(QueueRole::Present)] = FromVulkanType(prop.queueFlags) | QueueRoleFlagBits::Present;
             }
         }
         ++i;

@@ -24,9 +24,11 @@ export class GlobalEventBus;
 export class EventRegisterTag {
 public:
     EventRegisterTag() = default;
-    EventRegisterTag(const EventRegisterTag& Other) = default;
+
+    EventRegisterTag(const EventRegisterTag& Other) = delete;
+    auto operator=(const EventRegisterTag& Other) -> EventRegisterTag& = delete;
+
     EventRegisterTag(EventRegisterTag&& Other) noexcept = default;
-    auto operator=(const EventRegisterTag& Other) -> EventRegisterTag& = default;
     auto operator=(EventRegisterTag&& Other) noexcept -> EventRegisterTag& = default;
     ~EventRegisterTag() = default;
 
@@ -45,29 +47,31 @@ private:
 };
 
 class GlobalEventBus {
-    using Callback = eastl::function<bool(const void*)>;
+    using Callback = eastl::function<bool(const void*, void*)>;
 
     struct EventCallbackVector {
-        eastl::vector<eastl::optional<Callback>> Data{};
+        struct EventCallbackData {eastl::optional<Callback> Cb; void* UserData;};
+        eastl::vector<EventCallbackData> Data{};
         eastl::vector<u64> FreeList{};
 
         template<EventType E, typename Callable>
-        u64 Emplace(Callable&& fn)
+        u64 Emplace(Callable&& fn, void* UserData)
         {
-            auto fnWrapper = [fn](const void* Event) -> bool {
-                return fn(*static_cast<const E*>(Event));
+            auto fnWrapper = [fn](const void* Event, void* pUd) -> bool {
+                return fn(*static_cast<const E*>(Event), pUd);
             };
 
             if (!FreeList.empty())
             {
                 const u64 nextAvailableIndex = FreeList.back();
                 FreeList.pop_back();
-                Data[nextAvailableIndex].emplace(eastl::move(fnWrapper));
+                Data[nextAvailableIndex].Cb.emplace(eastl::move(fnWrapper));
+                Data[nextAvailableIndex].UserData = UserData;
                 return nextAvailableIndex;
             }
 
             const u64 index = Data.size();
-            Data.emplace_back(eastl::move(fnWrapper));
+            Data.emplace_back(EventCallbackData{eastl::move(fnWrapper), UserData});
             return index;
         }
 
@@ -80,7 +84,8 @@ class GlobalEventBus {
             else
             {
                 FreeList.push_back(Index);
-                Data[Index].reset();
+                Data[Index].Cb.reset();
+                Data[Index].UserData = nullptr;
             }
         }
     };
@@ -100,7 +105,7 @@ public:
     GlobalEventBus& operator=(GlobalEventBus&&) noexcept = default;
 
     template<EventType E, typename Callable>
-    EventRegisterTag Subscribe(Callable&& CallbackFn, GlobalEventCategory Category)
+    EventRegisterTag Subscribe(Callable&& CallbackFn, GlobalEventCategory Category, void* UserData)
     {
         CRVM_ASSERT(Category != GlobalEventCategory::LAYER_COUNT);
         constexpr u64 hashIndex = E::EventId;
@@ -120,13 +125,14 @@ public:
 
         EventCallbackVector& cbVec = (*callbacks)[categoryIndex];
 
-        const u64 index = cbVec.Emplace<E>(eastl::forward<Callable>(CallbackFn));
+        const u64 index = cbVec.Emplace<E>(eastl::forward<Callable>(CallbackFn), UserData);
 
         return {hashIndex, index, Category};
     }
 
     void Unsubscribe(const EventRegisterTag& Tag)
     {
+        if (!CallbackLayerMap.contains(Tag.Id)) return;
         EventCallbackVector& callbacks = CallbackLayerMap[Tag.Id][Tag.Category];
         callbacks.ClearAt(Tag.Index);
     }
@@ -143,13 +149,11 @@ public:
 
         for (auto& layer: callbacks)
         {
-            for (auto& cbOpt: layer.Data)
+            for (auto& data: layer.Data)
             {
-                if (cbOpt.has_value())
-                {
-                    bool consumed = cbOpt.value()(&Event);
-                    if (consumed) break;
-                }
+                if (!data.Cb.has_value()) continue;
+                bool consumed = data.Cb.value()(&Event, data.UserData);
+                if (consumed) break;
             }
         }
     }

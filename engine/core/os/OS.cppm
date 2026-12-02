@@ -4,7 +4,6 @@ module;
 
 #include "EASTL/unique_ptr.h"
 export module OS;
-export import :FileProvider;
 export import :Window;
 export import :WindowManager;
 export import :Input;

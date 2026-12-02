@@ -25,15 +25,41 @@ eastl::unique_ptr<IRenderCore> IRenderCore::Create(RenderingAPI Api)
     return nullptr;
 }
 
-Renderer::Renderer() = default;
-Renderer::~Renderer() = default;
-
-bool Renderer::Initialize(RenderingAPI Api, const RenderCreateParams& Params)
+Renderer::Renderer(RenderingAPI Api, Event::GlobalEventBus* InEventHandler, const RenderCreateParams& Params)
 {
-    gRenderer = eastl::make_unique<Renderer>();
-    gRenderer->RenderCore = IRenderCore::Create(Api);
-    return gRenderer->RenderCore->Initialize(Params);
+    CRVM_ASSERT(InEventHandler);
+
+    EventHandler = InEventHandler;
+    RenderCore = IRenderCore::Create(Api);
+    bool success = RenderCore->Initialize(Params);
+    CRVM_ASSERT(success);
+
+    auto tag = EventHandler->Subscribe<OS::WindowFramebufferResizeEvent>(
+        [](const OS::WindowFramebufferResizeEvent& Event, void* UserData)-> bool {
+            return static_cast<IRenderCore*>(UserData)->OnFramebufferResized(Event);
+        },
+        Event::GlobalEventCategory::First,
+        RenderCore.get());
+    UnsubEventList.emplace_back(eastl::move(tag));
+
+    tag = EventHandler->Subscribe<OS::WindowCloseEvent>(
+        [](const OS::WindowCloseEvent& Event, void* UserData)-> bool {
+            return static_cast<IRenderCore*>(UserData)->OnWindowClosed(Event);
+        },
+        Event::GlobalEventCategory::First,
+        RenderCore.get());
+    UnsubEventList.emplace_back(eastl::move(tag));
 }
+
+Renderer::~Renderer()
+{
+    for (const auto& tag : UnsubEventList)
+    {
+        EventHandler->Unsubscribe(tag);
+    }
+    UnsubEventList.clear();
+}
+
 template<BufferType Type>
 Buffer<Type> Renderer::NewBuffer(const BufferCreateParams& Params)
 {

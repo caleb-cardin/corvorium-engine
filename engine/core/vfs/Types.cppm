@@ -9,14 +9,29 @@ module;
 export module VFS:Types;
 import Flags;
 import OS;
-
-using namespace Corvorium::FileSystem;
+import ResultValue;
 
 namespace Corvorium {
 namespace VFS {
 export using ByteArray = eastl::vector<u8>;
 export using VirtualPath = eastl::string;
 export using PhysicalPath = eastl::string;
+
+export enum class FileError : u32 {
+    Success = 0,
+    FileNotFound,
+    PermissionDenied,
+    NotADirectory,
+    IsADirectory,
+    NameLength,
+
+    InternalError,
+    Unknown,
+};
+
+export template<typename V>
+using ResultValue = Error::ResultValueType<V, FileError>;
+export using ResultError = Error::ResultErrorType<FileError>;
 
 // Auto will find any prefix-matching mounts and copy the flags, or default to R/W
 export enum class MountFlagBits : u8 {

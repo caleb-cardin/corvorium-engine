@@ -6,10 +6,9 @@ module;
 #include "EASTL/string.h"
 export module VFS:VirtualFileSystem;
 import Logging;
-import OS;
+import ResultValue;
+import TypeDefs;
 import :Types;
-
-using namespace Corvorium::FileSystem;
 
 namespace Corvorium::VFS {
 class MountTable;
@@ -17,19 +16,19 @@ class IVFSBackend;
 
 Log::Logger VfsLogger{"VFSLog"};
 
-export class CRVM_API VirtualFileSystem : public IFileProvider {
+export class CRVM_API VirtualFileSystem {
 public:
     VirtualFileSystem();
     ~VirtualFileSystem();
 
     void Mount(const PhysicalPath& PhysicalPath, const eastl::string& Name);
 
-    [[nodiscard]] ResultValue<ByteArray> ReadFile(const VirtualPath& Path) const override;
+    [[nodiscard]] ResultValue<ByteArray> ReadFile(const VirtualPath& Path) const;
 
     [[nodiscard]] FileError WriteFile(const char* Path, const ByteArray& Bytes) const;
     [[nodiscard]] FileError WriteFile(const eastl::string& Path, const ByteArray& Bytes) const;
 
-    [[nodiscard]] ResultValue<PhysicalPath> ResolveVirtualPath(const VirtualPath& Path) const override;
+    [[nodiscard]] ResultValue<PhysicalPath> ResolveVirtualPath(const VirtualPath& Path) const;
 
 private:
     eastl::unique_ptr<MountTable> pMountTable{nullptr};

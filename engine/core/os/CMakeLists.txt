@@ -10,7 +10,6 @@ target_link_libraries(CorvoriumEngine
 target_sources(CorvoriumEngine
         PUBLIC FILE_SET os_interface TYPE CXX_MODULES FILES
         OS.cppm
-        FileProvider.cppm
         window/Window.cppm
         window/WindowManager.cppm
         window/WindowCallbackData.cppm

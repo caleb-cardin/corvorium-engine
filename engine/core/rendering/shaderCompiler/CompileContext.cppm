@@ -20,14 +20,14 @@ public:
     CompileContext& operator=(CompileContext&&) noexcept = default;
     ~CompileContext() = default;
 
-    [[nodiscard]] ResultValue<ShaderProgram> Compile(const eastl::string& File) const;
+    [[nodiscard]] ResultValue<ShaderProgram> Compile(const eastl::string& FilePath) const;
 
 private:
     friend class ShaderCompiler;
 
     Slang::ComPtr<slang::ISession> Session{nullptr};
 
-    [[nodiscard]] ResultValue<BindlessShaderReflection> BindlessReflect(Slang::ComPtr<slang::IComponentType>& LinkedProgram, const eastl::string& File) const;
+    [[nodiscard]] ResultValue<BindlessShaderReflection> BindlessReflect(Slang::ComPtr<slang::IComponentType>& LinkedProgram) const;
     static [[nodiscard]] ShaderPipelineType GetShaderPipeline(slang::ProgramLayout* ProgramLayout);
 };
 }

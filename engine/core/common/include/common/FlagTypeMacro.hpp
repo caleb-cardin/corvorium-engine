@@ -8,7 +8,7 @@ template<> struct FlagTypeTraits<_enum_type> {static constexpr bool IsFlag = tru
 using _flag_name = FlagType<_enum_type>;
 
 #define DECLARE_FLAG_TYPE_PRIVATE(_flag_name, _enum_type, _ns) }\
-template<> struct FlagTypeTraits<_ns::##_enum_type> {static constexpr bool IsFlag = true;};\
+template<> struct FlagTypeTraits<_ns::_enum_type> {static constexpr bool IsFlag = true;};\
 namespace _ns {using _flag_name = FlagType<_enum_type>;
 
 #define DECLARE_FLAG_TYPE_EXPORT_TL(_flag_name, _enum_type) \
@@ -16,5 +16,5 @@ template<> struct FlagTypeTraits<_enum_type> {static constexpr bool IsFlag = tru
 export using _flag_name = FlagType<_enum_type>;
 
 #define DECLARE_FLAG_TYPE_EXPORT(_flag_name, _enum_type, _ns) }\
-template<> struct FlagTypeTraits<_ns::##_enum_type> {static constexpr bool IsFlag = true;};\
+template<> struct FlagTypeTraits<_ns::_enum_type> {static constexpr bool IsFlag = true;};\
 namespace _ns {export using _flag_name = FlagType<_enum_type>;

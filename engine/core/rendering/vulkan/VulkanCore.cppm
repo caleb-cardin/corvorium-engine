@@ -63,6 +63,8 @@ public:
     [[nodiscard]] bool Initialize(const RenderCreateParams& Params) override;
 
     [[nodiscard]] RenderResult InitializeWindow(OS::Window* Window) override;
+    bool OnFramebufferResized(const OS::WindowFramebufferResizeEvent& Event) override;
+    bool OnWindowClosed(const OS::WindowCloseEvent& Event) override;
 
     [[nodiscard]] RenderResult BeginFrame(OS::WindowHandle Window) override;
     [[nodiscard]] ResultValue<CommandBuffer> AllocateCommandBuffer(OS::WindowHandle Window, i32 Priority) override;
@@ -106,8 +108,6 @@ public:
     [[nodiscard]] const VulkanPipeline* FindPipeline(PipelineHandle Pipeline);
 
 private:
-    Event::GlobalEventBus* EventBus{nullptr};
-    FileSystem::IFileProvider* FileProvider{nullptr};
     vk::Instance Instance{nullptr};
     vk::DebugUtilsMessengerEXT DebugMessenger{nullptr};
 
@@ -140,9 +140,6 @@ private:
     [[nodiscard]] bool InitPipelineCache();
 
     void Teardown();
-
-    bool HandleFramebufferResized(const OS::WindowFramebufferResizeEvent& Event);
-    bool HandleWindowClosed(const OS::WindowCloseEvent& Event);
 
     [[nodiscard]] eastl::vector<u8> LoadPipelineCacheData() const;
 };

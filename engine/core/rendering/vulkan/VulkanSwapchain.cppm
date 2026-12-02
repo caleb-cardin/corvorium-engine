@@ -26,15 +26,6 @@ struct VulkanSwapchainCreateParams {
 };
 
 class VulkanSwapchain {
-    union QueueFamilyIndices {
-        u32 QueueFamilies[2]{};
-
-        struct Queues {
-            u32 Graphics{};
-            u32 Present{};
-        } Queues;
-    };
-
     struct FrameCommandList {
         struct OrderedBuffer {
             i32 Priority{0};
@@ -114,8 +105,6 @@ private:
 
     eastl::array<eastl::unique_ptr<VulkanImage>, kMaxFramesInFlight> DepthImages{};
 
-    QueueFamilyIndices QueueFamilyIndices;
-
     u32 CurrentFrame{0};
     u32 LastAcquiredImage{~0x0u};
     vk::Extent2D CurrentExtent{};
@@ -135,7 +124,5 @@ private:
     explicit VulkanSwapchain(VulkanCore* InCore, vk::SurfaceKHR InSurface);
 
     bool CreateSyncPrimitives();
-
-    [[nodiscard]] bool IsPresentQueueUnique() const { return QueueFamilyIndices.Queues.Graphics != QueueFamilyIndices.Queues.Present; }
 };
 }

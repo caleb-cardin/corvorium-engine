@@ -36,7 +36,15 @@ ResultValue<VulkanBufferManager> VulkanBufferManager::Create(VulkanCore* Core)
     return manager;
 }
 
-VulkanBufferManager::~VulkanBufferManager() {}
+VulkanBufferManager::~VulkanBufferManager()
+{
+    if (Core)
+    {
+        vk::Device device = Core->GetDevice();
+        device.destroyCommandPool(TransferCmdPool);
+        TransferCmdPool = nullptr;
+    }
+}
 
 ResultValue<BufferHandle> VulkanBufferManager::CreateBuffer(const BufferCreateParams& Params)
 {

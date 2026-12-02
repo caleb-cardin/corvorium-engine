@@ -8,7 +8,6 @@ module;
 #include "EASTL/vector.h"
 export module Rendering:Types;
 import OS;
-import Event;
 import RenderingCommon;
 import ResultValue;
 import CommonTypes;
@@ -24,9 +23,7 @@ export enum class RenderingAPI : u8 {
 };
 
 export struct RenderCreateParams {
-    Event::GlobalEventBus* EventHandler;
     OS::Window* MainWindow;
-    FileSystem::IFileProvider* FileProvider;
     eastl::vector<eastl::string> ShaderIncludePaths;
 };
 

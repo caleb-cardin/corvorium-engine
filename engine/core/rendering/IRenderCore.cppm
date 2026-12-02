@@ -8,7 +8,6 @@ module;
 #include "EASTL/vector.h"
 export module Rendering:RenderCore;
 import OS;
-import Event;
 import RenderingCommon;
 import :Types;
 import :CommandBuffer;
@@ -24,6 +23,8 @@ public:
     [[nodiscard]] virtual bool Initialize(const RenderCreateParams& Params) = 0;
 
     [[nodiscard]] virtual RenderResult InitializeWindow(OS::Window* Window) = 0;
+    virtual bool OnFramebufferResized(const OS::WindowFramebufferResizeEvent& Event) = 0;
+    virtual bool OnWindowClosed(const OS::WindowCloseEvent& Event) = 0;
 
     // Rendering
     [[nodiscard]] virtual RenderResult BeginFrame(OS::WindowHandle Window) = 0;

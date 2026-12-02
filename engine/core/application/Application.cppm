@@ -24,7 +24,7 @@ export namespace Corvorium {
 class CRVM_API Application {
 public:
     explicit Application(eastl::string&& AppName);
-    virtual ~Application() = default;
+    virtual ~Application();
 
     [[nodiscard]] bool IsInitialized() const;
 
@@ -39,6 +39,7 @@ private:
     eastl::unique_ptr<Event::GlobalEventBus> EventBus{nullptr};
     eastl::unique_ptr<OS::OSSubsystem> OSSubsys{nullptr};
     eastl::unique_ptr<VFS::VirtualFileSystem> FileSystem{nullptr};
+    eastl::unique_ptr<Rendering::Renderer> Renderer{nullptr};
 
     bool Initialized{false};
 
@@ -69,19 +70,21 @@ Application::Application(eastl::string&& AppName)
     }
 
     Rendering::RenderCreateParams params{};
-    params.EventHandler = EventBus.get();
     params.MainWindow = windowManager->GetWindow(MainWindowHandle);
-    params.FileProvider = FileSystem.get();
 
-    params.ShaderIncludePaths.emplace_back("shaders://");
-    params.ShaderIncludePaths.emplace_back("shaders://include/shaders");
-    if (!Rendering::Renderer::Initialize(Rendering::RenderingAPI::Vulkan, params))
-    {
-        return;
-    }
+    auto resolved = FileSystem->ResolveVirtualPath("shaders://");
+    CRVM_ASSERT(resolved.has_value());
+    params.ShaderIncludePaths.emplace_back(eastl::move(resolved.value()));
+
+    resolved = FileSystem->ResolveVirtualPath("shaders://include/shaders");
+    params.ShaderIncludePaths.emplace_back(eastl::move(resolved.value()));
+    CRVM_ASSERT(resolved.has_value());
+    Renderer = eastl::make_unique<Rendering::Renderer>(Rendering::RenderingAPI::Vulkan, EventBus.get(), params);
 
     Initialized = true;
 }
+
+Application::~Application() = default;
 
 bool Application::IsInitialized() const
 {
@@ -90,15 +93,15 @@ bool Application::IsInitialized() const
 
 void Application::Run()
 {
-    Rendering::Renderer* R = Rendering::Renderer::Get();
     while (!OSSubsys->GetWindowManager()->IsWindowClosed(MainWindowHandle))
     {
         OS::WindowManager::PollEvents();
 
-        if (R->BeginFrame(MainWindowHandle))
+        if (Renderer->BeginFrame(MainWindowHandle))
         {
-            R->EndFrame(MainWindowHandle);
+            Renderer->EndFrame(MainWindowHandle);
         }
     }
+
 }
 }

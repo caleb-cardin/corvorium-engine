@@ -8,8 +8,6 @@ import :Types;
 import OS;
 import std;
 
-using namespace Corvorium::FileSystem;
-
 namespace Corvorium::VFS {
 class IVFSBackend {
 public:

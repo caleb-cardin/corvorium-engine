@@ -23,7 +23,7 @@ VulkanSwapchain::VulkanSwapchain(const VulkanSwapchainCreateParams& Params)
 
     vk::PhysicalDevice physicalDevice = Core->GetPhysicalDevice();
     vk::ResultValue result = physicalDevice.getSurfaceSupportKHR(Params.PresentQueue, Surface);
-    if (!result.has_value())
+    if (!result.has_value() || !result.value)
     {
         CRVM_LOG(VulkanLogger, kError, "Swapchain present not supported for provided queue family.");
         Params.Instance.destroySurfaceKHR(Surface);
@@ -48,11 +48,11 @@ bool VulkanSwapchain::Initialize(const VulkanSwapchainCreateParams& Params)
 {
     Core = Params.Core;
     Window = Params.Window;
-    QueueFamilyIndices = {Params.GraphicsQueue, Params.PresentQueue};
+    u32 queueFamily = Core->GetQueueFamily(QueueRole::Graphics);
 
     vk::CommandPoolCreateInfo cmdPoolInfo;
     cmdPoolInfo.flags = vk::CommandPoolCreateFlagBits::eResetCommandBuffer;
-    cmdPoolInfo.queueFamilyIndex = QueueFamilyIndices.Queues.Graphics;
+    cmdPoolInfo.queueFamilyIndex = queueFamily;
 
     vk::Device device = Core->GetDevice();
     for (auto& cmdPool: FrameCommandPools)
@@ -200,18 +200,22 @@ RenderResult VulkanSwapchain::CreateOrRecreateSwapchain()
     }
 
     // Swapchain creation
+    auto queueFamilyRes = Core->GetQueueFamily(QueueRoleFlagBits::Graphics | QueueRoleFlagBits::Present);
+    if (!queueFamilyRes.has_value()) return RenderResult::InitializationFailed;
 
     vk::SwapchainCreateInfoKHR info;
     info.surface = Surface;
-    info.minImageCount = std::min(surfaceCaps.surfaceCapabilities.minImageCount + 1, surfaceCaps.surfaceCapabilities.maxImageCount);
+    info.minImageCount = surfaceCaps.surfaceCapabilities.maxImageCount
+                             ? std::min(surfaceCaps.surfaceCapabilities.minImageCount + 1, surfaceCaps.surfaceCapabilities.maxImageCount)
+                             : surfaceCaps.surfaceCapabilities.minImageCount + 1;
     info.imageFormat = surfaceInfo.ColorFormat.format;
     info.imageColorSpace = surfaceInfo.ColorFormat.colorSpace;
     info.imageExtent = extent;
     info.imageArrayLayers = 1;
     info.imageUsage = vk::ImageUsageFlagBits::eColorAttachment;
-    info.imageSharingMode = IsPresentQueueUnique() ? vk::SharingMode::eConcurrent : vk::SharingMode::eExclusive;
-    info.queueFamilyIndexCount = IsPresentQueueUnique() ? 2 : 1;
-    info.pQueueFamilyIndices = QueueFamilyIndices.QueueFamilies;
+    info.imageSharingMode = vk::SharingMode::eExclusive;
+    info.queueFamilyIndexCount = 1;
+    info.pQueueFamilyIndices = &queueFamilyRes.value();
     info.preTransform = surfaceCaps.surfaceCapabilities.currentTransform;
     info.compositeAlpha = vk::CompositeAlphaFlagBitsKHR::eOpaque;
     info.presentMode = surfaceInfo.PresentMode;
@@ -246,16 +250,13 @@ RenderResult VulkanSwapchain::CreateOrRecreateSwapchain()
         viewInfo.format = surfaceInfo.ColorFormat.format;
         viewInfo.components = vk::ComponentMapping{};
         viewInfo.subresourceRange = vk::ImageSubresourceRange{vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1};
-
-        if (auto viewResult = device.createImageView(viewInfo); viewResult.has_value())
-        {
-            CRVM_LOG_RETURN_IF(!viewResult.has_value(),
-                               RenderResult::InitializationFailed,
-                               VulkanLogger,
-                               kError,
-                               "Failed to create swapchain image views.");
-            ImageViews[i] = viewResult.value;
-        }
+        auto viewResult = device.createImageView(viewInfo);
+        CRVM_LOG_RETURN_IF(!viewResult.has_value(),
+                           RenderResult::InitializationFailed,
+                           VulkanLogger,
+                           kError,
+                           "Failed to create swapchain image views.");
+        ImageViews[i] = viewResult.value;
         ++i;
     }
 
@@ -264,9 +265,7 @@ RenderResult VulkanSwapchain::CreateOrRecreateSwapchain()
     params.Core = Core;
     params.Extent = vk::Extent3D{extent.width, extent.height, 1};
     params.Format = surfaceInfo.DepthStencilFormat;
-    params.QueueFamilies = IsPresentQueueUnique()
-                               ? QueueFamilyIndices.QueueFamilies
-                               : eastl::span<u32>(QueueFamilyIndices.QueueFamilies, 1);
+    params.QueueFamilies = eastl::span<u32>(&queueFamilyRes.value(), 1);
     params.Usage = vk::ImageUsageFlagBits::eDepthStencilAttachment;
 
     for (auto& pDepthImage: DepthImages)
@@ -275,7 +274,7 @@ RenderResult VulkanSwapchain::CreateOrRecreateSwapchain()
         CRVM_LOG_RETURN_IF(!depthResult.has_value(),
                            RenderResult::InitializationFailed,
                            VulkanLogger,
-                           kError,
+                           kCritical,
                            "Failed to create depth attachment images.");
         pDepthImage = eastl::make_unique<VulkanImage>(eastl::move(depthResult.value()));
     }

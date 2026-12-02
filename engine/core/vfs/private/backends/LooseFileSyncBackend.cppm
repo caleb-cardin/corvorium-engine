@@ -10,8 +10,6 @@ import OS;
 import Logging;
 import std;
 
-using namespace Corvorium::FileSystem;
-
 namespace Corvorium::VFS {
 extern Log::Logger VfsLogger;
 
