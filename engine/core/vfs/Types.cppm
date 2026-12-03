@@ -8,7 +8,6 @@ module;
 #include "EASTL/atomic.h"
 export module VFS:Types;
 import Flags;
-import OS;
 import ResultValue;
 
 namespace Corvorium {

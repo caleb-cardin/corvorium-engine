@@ -18,6 +18,7 @@ module ShaderCompiler:CompileContextImpl;
 import :CompileContext;
 import :ConversionHelpers;
 import :ShaderProgram;
+import :Utils;
 import Flags;
 
 namespace Corvorium::ShaderCompiler {

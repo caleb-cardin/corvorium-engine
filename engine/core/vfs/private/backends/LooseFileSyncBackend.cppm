@@ -6,12 +6,10 @@ module;
 module VFS:LooseFileSyncBackend;
 import :BackendInterface;
 import :Types;
-import OS;
-import Logging;
+import :Utils;
 import std;
 
 namespace Corvorium::VFS {
-extern Log::Logger VfsLogger;
 
 class LooseFileSyncBackend : public IVFSBackend {
 public:

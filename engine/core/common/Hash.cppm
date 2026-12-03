@@ -6,7 +6,7 @@ export module Hash;
 import TypeDefs;
 export namespace Corvorium {
 namespace Hash {
-inline constexpr u64 fnv1a_64(eastl::string_view Str)
+inline constexpr u64 Fnv1a64(eastl::string_view Str)
 {
     static constexpr u64 kOffsetBasis = 0xcbf2'9ce4'8422'2325;
     static constexpr u64 kPrime = 0x0000'0100'0000'01b3;
@@ -22,6 +22,6 @@ inline constexpr u64 fnv1a_64(eastl::string_view Str)
 
 inline constexpr u64 operator""_hash(const char* Str, size_t Len)
 {
-    return Corvorium::Hash::fnv1a_64({Str});
+    return Corvorium::Hash::Fnv1a64({Str});
 }
 }

@@ -4,4 +4,7 @@ module;
 export module Rendering;
 export import :Renderer;
 export import :RenderCore;
+export import :CommandBuffer;
+export import :Buffer;
+export import :Array;
 export import :Types;

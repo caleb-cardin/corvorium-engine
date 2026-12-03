@@ -2,7 +2,7 @@
 module;
 
 export module RenderingCommon:Primitives;
-import CommonTypes;
+import TypeDefs;
 namespace Corvorium::Rendering {
 
 export struct Color {

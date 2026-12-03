@@ -2,7 +2,6 @@
 module;
 #include "common/Assert.hpp"
 #include "common/Logging.hpp"
-#include "shaders/TestStruct.slangh"
 
 #include "EASTL/hash_map.h"
 #include "EASTL/string.h"
@@ -23,7 +22,6 @@ import Build;
 
 
 namespace Corvorium::Rendering::Vulkan {
-static_assert(sizeof(Shader::TestStruct) == 8);
 
 VulkanCore::~VulkanCore()
 {

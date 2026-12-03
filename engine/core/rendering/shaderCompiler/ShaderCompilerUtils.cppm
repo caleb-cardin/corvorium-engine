@@ -1,7 +1,7 @@
 // Copyright © 2026 Caleb Cardin. All rights reserved.
 module;
 
-export module ShaderCompiler:Util;
+module ShaderCompiler:Utils;
 import Logging;
 
 namespace Corvorium::ShaderCompiler {

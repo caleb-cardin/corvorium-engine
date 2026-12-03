@@ -26,14 +26,14 @@ ResultValue<VulkanShaderCache> VulkanShaderCache::Create(vk::Device InDevice, co
 {
     namespace SC = ShaderCompiler;
 
-    SC::ShaderCompiler::Initialize();
+    SC::Compiler::Initialize();
 
     CRVM_ASSERT(InDevice);
-    CRVM_ASSERT(SC::ShaderCompiler::IsInitialized());
+    CRVM_ASSERT(SC::Compiler::IsInitialized());
 
     ShaderCompiler::EnvironmentSettings Env{};
     Env.SearchPaths = IncludePaths;
-    SC::ResultValue<SC::CompileContext> result = SC::ShaderCompiler::CreateCompileContext(Env);
+    SC::ResultValue<SC::CompileContext> result = SC::Compiler::CreateCompileContext(Env);
     CRVM_LOG_RETURN_IF(!result.has_value(),
                        ResultError(RenderResult::InitializationFailed),
                        VulkanLogger,

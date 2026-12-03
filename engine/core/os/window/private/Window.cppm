@@ -2,7 +2,8 @@
 module;
 
 #include "common/Assert.hpp"
-#include "glfw/glfw3.h"
+#include "GLFW/glfw3.h"
+
 module OS:WindowImpl;
 import :Window;
 import :WindowManager;

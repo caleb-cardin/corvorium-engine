@@ -9,10 +9,10 @@ module ShaderCompiler:CompilerImpl;
 import :Compiler;
 import :ConversionHelpers;
 import :Types;
-import :Util;
+import :Utils;
 
 namespace Corvorium::ShaderCompiler {
-void ShaderCompiler::Initialize()
+void Compiler::Initialize()
 {
     if (!g_pGlobalSession)
     {
@@ -24,7 +24,7 @@ void ShaderCompiler::Initialize()
     }
 }
 
-void ShaderCompiler::Shutdown()
+void Compiler::Shutdown()
 {
     if (g_pGlobalSession)
     {
@@ -32,7 +32,7 @@ void ShaderCompiler::Shutdown()
     }
 }
 
-ResultValue<CompileContext> ShaderCompiler::CreateCompileContext(const EnvironmentSettings& EnvSettings)
+ResultValue<CompileContext> Compiler::CreateCompileContext(const EnvironmentSettings& EnvSettings)
 {
     slang::SessionDesc sessionDesc{};
 

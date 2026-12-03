@@ -14,8 +14,6 @@ namespace Corvorium::VFS {
 class MountTable;
 class IVFSBackend;
 
-Log::Logger VfsLogger{"VFSLog"};
-
 export class CRVM_API VirtualFileSystem {
 public:
     VirtualFileSystem();

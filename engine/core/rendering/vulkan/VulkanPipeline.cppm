@@ -7,7 +7,6 @@ module;
 module Rendering:VulkanPipeline;
 import vulkan;
 import :Types;
-import :VulkanShaderCache;
 import CommonTypes;
 
 namespace Corvorium::Rendering::Vulkan {

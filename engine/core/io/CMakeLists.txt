@@ -11,7 +11,7 @@ target_link_libraries(CorvoriumEngine
 target_sources(CorvoriumEngine
         PUBLIC FILE_SET io_image_interface TYPE CXX_MODULES FILES
         IO.cppm
-        IOUtils.cppm
+        Utils.cppm
         Image.cppm
 
         PRIVATE FILE_SET io_image_impl TYPE CXX_MODULES FILES

@@ -8,7 +8,6 @@ module;
 
 module Rendering:VulkanBuffer;
 import :Types;
-import CommonTypes;
 import Flags;
 
 import vulkan;

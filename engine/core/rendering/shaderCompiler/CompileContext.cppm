@@ -6,7 +6,6 @@ module;
 #include "slang/slang.h"
 #include "slang/slang-com-ptr.h"
 export module ShaderCompiler:CompileContext;
-import :Util;
 import :Types;
 import :ShaderProgram;
 
@@ -23,7 +22,7 @@ public:
     [[nodiscard]] ResultValue<ShaderProgram> Compile(const eastl::string& FilePath) const;
 
 private:
-    friend class ShaderCompiler;
+    friend class Compiler;
 
     Slang::ComPtr<slang::ISession> Session{nullptr};
 

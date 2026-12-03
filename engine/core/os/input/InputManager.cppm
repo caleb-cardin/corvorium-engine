@@ -1,15 +1,16 @@
 // Copyright © 2026 Caleb Cardin. All rights reserved.
 module;
+#include "CorvoriumApi.h"
 
+#include "GLFW/glfw3.h"
 export module OS:InputManager;
 import :Window;
 import :Input;
 
 namespace Corvorium::OS {
 
-class InputManager {
+export class CRVM_API InputManager {
 public:
-
 
     void SetFocusedWindow(WindowHandle Handle) {FocusedWindow = Handle;}
     void SetCursorPosition(const f64 Xpos, const f64 Ypos) {CursorPos = {Xpos, Ypos};}

@@ -5,9 +5,9 @@ target_sources(CorvoriumEngine
         Flags.cppm
         Hash.cppm
         Logging.cppm
-        Result.cppm
+        ResultValue.cppm
         TypeDefs.cppm
-        Types.cppm
+        CommonTypes.cppm
 
         PRIVATE FILE_SET common_impl TYPE CXX_MODULES FILES
         private/Logging.cppm

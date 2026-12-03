@@ -6,10 +6,10 @@ export module OS:WindowCallbacks;
 import TypeDefs;
 import Event;
 
-export namespace Corvorium::OS {
-class Window;
-class WindowManager;
-class InputManager;
+namespace Corvorium::OS {
+export class Window;
+export class WindowManager;
+export class InputManager;
 }
 
 namespace Corvorium::OS {

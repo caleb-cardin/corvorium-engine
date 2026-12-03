@@ -8,8 +8,7 @@ module;
 #include "EASTL/vector.h"
 #include "EASTL/vector_map.h"
 export module Event:GlobalEventBus;
-import TypeDefs;
-import :Type;
+import :EventType;
 
 namespace Corvorium::Event {
 export enum class GlobalEventCategory : u8 {

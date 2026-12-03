@@ -6,7 +6,7 @@ module;
 
 #include "EASTL/string.h"
 #include "EASTL/unique_ptr.h"
-module Logging:Impl;
+module Logging:LoggingImpl;
 import Logging;
 import Build;
 

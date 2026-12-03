@@ -4,5 +4,5 @@ module;
 #include "event/EventType.hpp"
 
 export module Event;
-export import :Type;
+export import :EventType;
 export import :GlobalEventBus;

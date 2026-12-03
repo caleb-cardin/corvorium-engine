@@ -9,7 +9,7 @@ module;
 export module Rendering:Renderer;
 import :Types;
 import :RenderCore;
-export import :GPUArray;
+export import :Array;
 export import :Buffer;
 import Event;
 

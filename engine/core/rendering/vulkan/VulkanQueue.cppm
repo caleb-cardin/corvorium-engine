@@ -11,7 +11,6 @@ module;
 module Rendering:VulkanQueue;
 import :Types;
 import :VulkanUtils;
-import TypeDefs;
 import Flags;
 
 import std;

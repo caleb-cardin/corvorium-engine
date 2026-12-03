@@ -4,7 +4,7 @@ module;
 
 #include "EASTL/unique_ptr.h"
 #include "EASTL/string.h"
-module VFS:VirtualFileSystem_Impl;
+module VFS:VirtualFileSystemImpl;
 import :VirtualFileSystem;
 import :MountTable;
 import :LooseFileSyncBackend;

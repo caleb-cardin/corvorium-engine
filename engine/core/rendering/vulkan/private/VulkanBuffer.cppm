@@ -1,5 +1,7 @@
 // Copyright © 2026 Caleb Cardin. All rights reserved.
 module;
+#include "common/Assert.hpp"
+#include "common/Logging.hpp"
 
 #include "vma/vk_mem_alloc.h"
 module Rendering:VulkanBufferImpl;
@@ -7,8 +9,6 @@ import :VulkanBuffer;
 import :VulkanCore;
 
 import vulkan;
-#include "common/Assert.hpp"
-#include "common/Logging.hpp"
 
 namespace Corvorium::Rendering::Vulkan {
 vk::BufferUsageFlagBits ToVulkanType(BufferUsage Usage)

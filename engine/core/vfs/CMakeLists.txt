@@ -14,6 +14,7 @@ target_sources(CorvoriumEngine
         private/BackendInterface.cppm
         private/MountTable.cppm
         private/VirtualFileSystem.cppm
+        private/Utils.cppm
         private/backends/LooseFileSyncBackend.cppm
 )
 

@@ -4,7 +4,7 @@ module;
 #include "shaders/SharedDef.h"
 #include "EASTL/span.h"
 
-export module Rendering:GPUArray;
+export module Rendering:Array;
 import :Types;
 import :Buffer;
 namespace Corvorium::Rendering {

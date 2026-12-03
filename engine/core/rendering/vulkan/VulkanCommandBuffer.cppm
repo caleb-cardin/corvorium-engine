@@ -13,7 +13,6 @@ import :VulkanSwapchain;
 import :Types;
 
 namespace Corvorium::Rendering::Vulkan {
-class VulkanCore;
 
 class VulkanCommandBuffer {
 public:

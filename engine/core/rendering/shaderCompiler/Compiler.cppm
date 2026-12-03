@@ -7,10 +7,9 @@ module;
 export module ShaderCompiler:Compiler;
 import :CompileContext;
 import :Types;
-import :Util;
 
 namespace Corvorium::ShaderCompiler {
-export class ShaderCompiler {
+export class Compiler {
 public:
     static void Initialize();
     static bool IsInitialized() { return !!g_pGlobalSession; }

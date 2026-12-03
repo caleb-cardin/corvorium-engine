@@ -9,13 +9,11 @@ module;
 module VFS:MountTable;
 import :BackendInterface;
 import :Types;
-import OS;
-import Logging;
+import :Utils;
 
 import std;
 
 namespace Corvorium::VFS {
-extern Log::Logger VfsLogger;
 
 static constexpr auto kMountPathDelimiter = "://";
 static constexpr u64 kMountPathDelimiterSize = sizeof("://") - 1;

@@ -11,7 +11,7 @@ import OS;
 import RenderingCommon;
 import ResultValue;
 import CommonTypes;
-export import Flags;
+export import RenderingCommon;
 
 namespace Corvorium {
 namespace Rendering {

@@ -3,7 +3,6 @@ module;
 
 #include "CorvoriumApi.h"
 #include "common/Assert.hpp"
-#include "shaders/TestStruct.slangh"
 
 #include "EASTL/string.h"
 #include "EASTL/unique_ptr.h"
@@ -15,7 +14,6 @@ import Event;
 import IO;
 import OS;
 import Rendering;
-import RenderingCommon;
 import VFS;
 
 import std;

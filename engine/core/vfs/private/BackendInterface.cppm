@@ -5,7 +5,6 @@ module;
 
 module VFS:BackendInterface;
 import :Types;
-import OS;
 import std;
 
 namespace Corvorium::VFS {

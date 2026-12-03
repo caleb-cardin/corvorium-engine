@@ -4,7 +4,6 @@ module;
 #include "common/Assert.hpp"
 #include "common/Logging.hpp"
 #include "shaders/Bindless.h"
-#include "shaders/TestStruct.slangh"
 
 #include "EASTL/array.h"
 #include "EASTL/fixed_hash_map.h"

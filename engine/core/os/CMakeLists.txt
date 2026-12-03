@@ -12,7 +12,7 @@ target_sources(CorvoriumEngine
         OS.cppm
         window/Window.cppm
         window/WindowManager.cppm
-        window/WindowCallbackData.cppm
+        window/WindowCallbacks.cppm
 
         input/Input.cppm
         input/InputManager.cppm
@@ -21,7 +21,7 @@ target_sources(CorvoriumEngine
         PRIVATE FILE_SET os_impl TYPE CXX_MODULES FILES
         window/private/Window.cppm
         window/private/WindowManager.cppm
-        window/private/WindowCallbackData.cppm
+        window/private/WindowCallbacks.cppm
 
         input/private/InputConversionHelpers.cppm
         input/private/InputManager.cppm

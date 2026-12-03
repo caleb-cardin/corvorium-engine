@@ -6,7 +6,6 @@ module;
 
 #include "GLFW/glfw3.h"
 export module OS:Window;
-import TypeDefs;
 import CommonTypes;
 import Event;
 import :WindowCallbacks;
