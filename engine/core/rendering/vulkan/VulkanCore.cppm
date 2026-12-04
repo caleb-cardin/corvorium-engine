@@ -47,6 +47,10 @@ struct VulkanConfig {
         friend class VulkanCore;
         eastl::bitset<static_cast<u32>(Features::Features::FEATURES_COUNT)> EnabledBits{};
     } DeviceFeatures{};
+    struct DefaultFormats {
+        vk::Format Color;
+        vk::Format DepthStencil;
+    } RenderTargetFormats;
 };
 
 class VulkanCore final : public IRenderCore {
@@ -66,9 +70,10 @@ public:
     bool OnFramebufferResized(const OS::WindowFramebufferResizeEvent& Event) override;
     bool OnWindowClosed(const OS::WindowCloseEvent& Event) override;
 
-    [[nodiscard]] RenderResult BeginFrame(OS::WindowHandle Window) override;
+    [[nodiscard]] RenderResult BeginFrame() override;
+    [[nodiscard]] RenderResult BeginWindow(OS::WindowHandle Window) override;
     [[nodiscard]] ResultValue<CommandBuffer> AllocateCommandBuffer(OS::WindowHandle Window, i32 Priority) override;
-    [[nodiscard]] RenderResult EndFrame(OS::WindowHandle Window) override;
+    [[nodiscard]] RenderResult EndFrame() override;
 
     [[nodiscard]] ResultValue<ShaderHandle> ShaderCreate(const eastl::string& Name) override;
 
@@ -103,9 +108,17 @@ public:
     [[nodiscard]] const VulkanConfig& GetConfig() const {return Config;}
     [[nodiscard]] VulkanBindlessManager* GetBindlessManager() const {return BindlessManager.get();}
 
-    [[nodiscard]] const Util::SurfaceInfo& GetSurfaceInfo() const { return SurfaceInfo; };
+    [[nodiscard]] u32 GetCurrentFrame() const {return CurrentFrame;}
+    [[nodiscard]] vk::CommandPool GetFrameCommandPool(u32 Frame) const {return FrameDatas[Frame].CmdPool;}
 
     [[nodiscard]] const VulkanPipeline* FindPipeline(PipelineHandle Pipeline);
+
+private:
+
+    struct FrameData {
+        vk::CommandPool CmdPool;
+        vk::Fence InFlightFence;
+    };
 
 private:
     vk::Instance Instance{nullptr};
@@ -114,14 +127,15 @@ private:
     vk::PhysicalDevice PhysicalDevice{nullptr};
     vk::Device Device{nullptr};
     QueueManager QueueManager{};
-
     VmaAllocator Allocator{nullptr};
-
     VulkanConfig Config{};
 
     vk::PipelineCache PipelineCache{nullptr};
 
-    Util::SurfaceInfo SurfaceInfo{};
+    eastl::array<FrameData, kMaxFramesInFlight> FrameDatas{};
+    u32 CurrentFrame{0};
+    eastl::vector<OS::WindowHandle> FrameActiveSwapchains{};
+
     eastl::vector_map<OS::WindowHandle, VulkanSwapchain> Swapchains{};
 
     eastl::unique_ptr<VulkanBindlessManager> BindlessManager{};
@@ -138,6 +152,7 @@ private:
     [[nodiscard]] RenderResult InitDevice(const eastl::vector<vk::DeviceQueueCreateInfo>& QueueCreateInfos);
     [[nodiscard]] bool InitAllocator();
     [[nodiscard]] bool InitPipelineCache();
+    [[nodiscard]] bool InitFrameData();
 
     void Teardown();
 

@@ -4,10 +4,12 @@ module;
 #include "common/Logging.hpp"
 #include "common/FlagTypeMacro.hpp"
 
-#include "EASTL/vector.h"
 #include "EASTL/array.h"
 #include "EASTL/fixed_vector.h"
+#include "EASTL/span.h"
 #include "EASTL/unique_ptr.h"
+#include "EASTL/vector.h"
+
 module Rendering:VulkanQueue;
 import :Types;
 import :VulkanUtils;
@@ -18,9 +20,8 @@ import vulkan;
 
 namespace Corvorium {
 namespace Rendering::Vulkan {
-
 enum class QueueRole : u8 {
-    Graphics ,
+    Graphics,
     Compute,
     Transfer,
     Present,
@@ -46,22 +47,26 @@ public:
     VulkanQueue(VulkanQueue&&) = default;
     VulkanQueue& operator=(VulkanQueue&&) = default;
 
-    vk::Result Submit(vk::SubmitInfo2 Info, vk::Fence Signal)
+    vk::Result Submit(eastl::span<vk::SubmitInfo2> Infos, vk::Fence Signal)
     {
         std::scoped_lock<std::mutex> lk{Mutex};
-        return Queue.submit2(Info, Signal);
+        if (Infos.size())
+            return Queue.submit2(static_cast<u32>(Infos.size()), Infos.data(), Signal);
+        else
+            return Queue.submit2(0, nullptr, Signal);
     }
 
     vk::Result Present(vk::PresentInfoKHR Info)
     {
+        CRVM_ASSERT_MSG(RoleFlags & QueueRoleFlagBits::Present, "Present() called on queue which does not support presentation!");
         std::scoped_lock<std::mutex> lk{Mutex};
         return Queue.presentKHR(Info);
     }
 
-    QueueRoleFlags GetRoleFlags() const {return RoleFlags;}
+    QueueRoleFlags GetRoleFlags() const { return RoleFlags; }
 
-    u32 GetFamily() const {return Family;}
-    u32 GetIndex() const {return Index;}
+    u32 GetFamily() const { return Family; }
+    u32 GetIndex() const { return Index; }
 
 private:
     friend class QueueManager;
@@ -84,13 +89,13 @@ public:
     QueueManager(QueueManager&&) = default;
     QueueManager& operator=(QueueManager&&) = default;
 
-    static ResultValue<QueueManager> Create(vk::PhysicalDevice PhysDevice,
-                                            vk::SurfaceKHR Surface,
+    static ResultValue<QueueManager> Create(vk::Instance Instance,
+                                            vk::PhysicalDevice PhysDevice,
                                             eastl::vector<vk::DeviceQueueCreateInfo>& OutQueueCreateInfos);
 
     void BindQueues(vk::Device Device)
     {
-        for (auto& vq : Queues)
+        for (auto& vq: Queues)
         {
             vq->Queue = Device.getQueue(vq->Family, vq->Index);
         }
@@ -105,7 +110,7 @@ public:
 
     VulkanQueue* Get(QueueRoleFlags Flags) const
     {
-        for (auto* queue : Roles)
+        for (auto* queue: Roles)
         {
             if (!queue) continue;
             const QueueRoleFlags qf = queue->GetRoleFlags();
@@ -123,7 +128,7 @@ public:
     ResultValue<u32> GetFirstFamily(QueueRoleFlags Role) const
     {
         CRVM_ASSERT(Bound);
-        for (const auto& q : Queues)
+        for (const auto& q: Queues)
         {
             if ((q->GetRoleFlags() & Role) == Role)
             {

@@ -19,8 +19,7 @@ public:
     Renderer(RenderingAPI Api, Event::GlobalEventBus* InEventHandler, const RenderCreateParams& Params);
     ~Renderer();
 
-    bool BeginFrame(OS::WindowHandle Window) { return RenderCore->BeginFrame(Window) == RenderResult::Success; }
-    bool EndFrame(OS::WindowHandle Window) { return RenderCore->EndFrame(Window) == RenderResult::Success; }
+    IRenderCore* GetCore() {return RenderCore.get();}
 
     template<BufferType Type>
     Buffer<Type> NewBuffer(const BufferCreateParams& Params);

@@ -62,12 +62,12 @@ ResultValue<BufferHandle> VulkanBufferManager::CreateBuffer(const BufferCreatePa
     return it->first;
 }
 
-void VulkanBufferManager::DestroyBuffer(BufferHandle Buffer)
+void VulkanBufferManager::DestroyBuffer(BufferHandle Buffer, u32 CurrentFrame)
 {
     if (!Buffers.contains(Buffer)) return;
 
     auto it = Buffers.find(Buffer);
-    BuffersToDestroy.emplace_back(eastl::move(it->second));
+    BuffersToDestroy[CurrentFrame].emplace_back(eastl::move(it->second));
     Buffers.erase(it);
 }
 
@@ -84,6 +84,11 @@ RenderResult VulkanBufferManager::WriteBufferRange(const BufferRange& Range, Byt
     default: CRVM_ASSERT_MSG(false, "Unhandled buffer upload mode");
         return RenderResult::InternalError;
     }
+}
+
+void VulkanBufferManager::NotifyFrameCompleted(u32 Frame)
+{
+    BuffersToDestroy[Frame].clear();
 }
 
 RenderResult VulkanBufferManager::WriteBufferRangeImmediate(const BufferRange& Range, ByteView Data)
@@ -151,7 +156,7 @@ RenderResult VulkanBufferManager::WriteBufferRangeImmediate(const BufferRange& R
     submit.commandBufferInfoCount = 1;
     submit.pCommandBufferInfos = &cmdSubmit;
 
-    queue->Submit(submit, fence);
+    queue->Submit({&submit, 1}, fence);
 
     device.waitForFences(1, &fence, true, kMaxTimeout);
     device.destroyFence(fence);

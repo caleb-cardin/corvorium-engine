@@ -5,8 +5,9 @@ module;
 #include "common/Logging.hpp"
 #include "shaders/Bindless.h"
 
-
+#include "EASTL/array.h"
 #include "EASTL/vector.h"
+#include "EASTL/span.h"
 
 #include "vulkan/vulkan_core.h"
 #include "GLFW/glfw3.h"
@@ -130,11 +131,10 @@ vk::Bool32 DebugCallback(
     return false;
 }
 
-struct SurfaceInfo {
-    vk::SurfaceFormatKHR ColorFormat;
-    vk::Format DepthStencilFormat;
-    vk::PresentModeKHR PresentMode;
-};
+bool GetPresentationSupport(const vk::Instance Instance, const vk::PhysicalDevice PhysicalDevice, u32 QueueFamily)
+{
+    return glfwGetPhysicalDevicePresentationSupport(Instance, PhysicalDevice, QueueFamily);
+}
 
 vk::SurfaceKHR CreateWindowSurface(const vk::Instance Instance, const OS::Window* Window)
 {
@@ -145,6 +145,36 @@ vk::SurfaceKHR CreateWindowSurface(const vk::Instance Instance, const OS::Window
                                                                reinterpret_cast<VkSurfaceKHR*>(&surface)));
     CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, nullptr, VulkanLogger, kError, "Failed to create surface.");
     return surface;
+}
+
+void GetSupportedRenderTargetFormats(vk::PhysicalDevice PhysicalDevice, vk::Format& ColorFormat, vk::Format& DepthFormat)
+{
+    auto getFormat = [PhysicalDevice](eastl::span<const vk::Format> Options, vk::FormatFeatureFlagBits FeatureFlag) -> vk::Format {
+        for (const auto format: Options)
+        {
+            vk::FormatProperties props = PhysicalDevice.getFormatProperties(format);
+            if (props.optimalTilingFeatures & FeatureFlag)
+            {
+                return format;
+            }
+        }
+        return vk::Format::eUndefined;
+    };
+
+    constexpr eastl::array<vk::Format, 2> colorFormats{
+        vk::Format::eR16G16B16A16Sfloat,
+        vk::Format::eR8G8B8A8Unorm
+    };
+
+    constexpr eastl::array<vk::Format, 2> depthFormats{
+        vk::Format::eD32SfloatS8Uint,
+        vk::Format::eD24UnormS8Uint
+    };
+
+    ColorFormat = getFormat(colorFormats, vk::FormatFeatureFlagBits::eColorAttachment);
+    CRVM_ASSERT_MSG(ColorFormat != vk::Format::eUndefined, "Color formats unsupported!");
+    DepthFormat = getFormat(depthFormats, vk::FormatFeatureFlagBits::eDepthStencilAttachment);
+    CRVM_ASSERT_MSG(DepthFormat != vk::Format::eUndefined, "Depth/Stencil formats unsupported!");
 }
 
 // ======================================================

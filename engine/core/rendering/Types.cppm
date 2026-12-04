@@ -23,7 +23,6 @@ export enum class RenderingAPI : u8 {
 };
 
 export struct RenderCreateParams {
-    OS::Window* MainWindow;
     eastl::vector<eastl::string> ShaderIncludePaths;
 };
 
@@ -34,6 +33,7 @@ export enum class RenderResult {
     InvalidParameters,
     InvalidHandle,
     NotSupported,
+    NotReady,
 
     // Framebuffer/swapchain
     WindowMinimized,

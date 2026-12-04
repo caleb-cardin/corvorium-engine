@@ -25,7 +25,7 @@ public:
     [[nodiscard]] bool Begin() const;
     void BeginRendering() const;
     void BindGraphicsPipeline(PipelineHandle Pipeline) const;
-    void DrawMesh(MeshHandle Mesh) const;
+    void Draw(const u32 Count) const;
     void EndRendering() const;
     [[nodiscard]] bool End() const;
 

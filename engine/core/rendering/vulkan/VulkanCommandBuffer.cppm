@@ -87,8 +87,10 @@ public:
         CmdBuf.setScissor(0, 1, &scissor);
     }
 
-    void DrawMesh(MeshHandle Mesh) const
-    {}
+    void Draw(const u32 Count)
+    {
+        CmdBuf.draw(Count, 1, 0, 0);
+    }
 
     void EndRendering() const
     {

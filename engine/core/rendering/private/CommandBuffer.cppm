@@ -50,9 +50,9 @@ void CommandBuffer::BindGraphicsPipeline(PipelineHandle Pipeline) const
     CB_CALL(BindGraphicsPipeline, Pipeline);
 }
 
-void CommandBuffer::DrawMesh(MeshHandle Mesh) const
+void CommandBuffer::Draw(const u32 Count) const
 {
-    CB_CALL(DrawMesh, Mesh);
+    CB_CALL(Draw, Count);
 }
 
 bool CommandBuffer::End() const

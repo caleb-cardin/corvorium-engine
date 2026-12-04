@@ -27,9 +27,10 @@ public:
     virtual bool OnWindowClosed(const OS::WindowCloseEvent& Event) = 0;
 
     // Rendering
-    [[nodiscard]] virtual RenderResult BeginFrame(OS::WindowHandle Window) = 0;
+    [[nodiscard]] virtual RenderResult BeginFrame() = 0;
+    [[nodiscard]] virtual RenderResult BeginWindow(OS::WindowHandle Window) = 0;
     [[nodiscard]] virtual ResultValue<CommandBuffer> AllocateCommandBuffer(OS::WindowHandle Window, i32 Priority) = 0;
-    [[nodiscard]] virtual RenderResult EndFrame(OS::WindowHandle Window) = 0;
+    [[nodiscard]] virtual RenderResult EndFrame() = 0;
 
     // Shaders
     [[nodiscard]] virtual ResultValue<ShaderHandle> ShaderCreate(const eastl::string& Name) = 0;

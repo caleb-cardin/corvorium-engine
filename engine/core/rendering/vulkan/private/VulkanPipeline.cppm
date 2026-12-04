@@ -29,12 +29,14 @@ ResultValue<VulkanPipeline> VulkanPipeline::CreateGraphics(const VulkanGraphicsP
         });
     }
 
-    const Util::SurfaceInfo& surfaceInfo = Params.Core->GetSurfaceInfo();
+    // TODO: Start here: hardcode something on any swapchain, add offscreen render target with fixed image format next commit
+
+    //const Util::SurfaceInfo& surfaceInfo = Params.Core->GetSurfaceInfo();
+    const vk::Format ColorAttachmentFormat = Params.Core->GetConfig().RenderTargetFormats.Color;
     vk::PipelineRenderingCreateInfo renderInfo;
     renderInfo.colorAttachmentCount = 1;
-    renderInfo.pColorAttachmentFormats = &surfaceInfo.ColorFormat.format;
-    renderInfo.depthAttachmentFormat = surfaceInfo.DepthStencilFormat;
-    renderInfo.stencilAttachmentFormat = surfaceInfo.DepthStencilFormat;
+    renderInfo.pColorAttachmentFormats = &ColorAttachmentFormat;
+    renderInfo.depthAttachmentFormat = renderInfo.stencilAttachmentFormat = Params.Core->GetConfig().RenderTargetFormats.DepthStencil;
 
     GraphicsPipelineDescBuilder builder{}; // builder needs to stay in scope
     builder.SetRenderingCreateInfo(&renderInfo)

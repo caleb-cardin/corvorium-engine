@@ -18,8 +18,8 @@ inline QueueRoleFlags FromVulkanType(vk::QueueFlags Flags)
     return outFlags;
 }
 
-ResultValue<QueueManager> QueueManager::Create(vk::PhysicalDevice PhysDevice,
-                                               vk::SurfaceKHR Surface,
+ResultValue<QueueManager> QueueManager::Create(vk::Instance Instance,
+                                               vk::PhysicalDevice PhysDevice,
                                                eastl::vector<vk::DeviceQueueCreateInfo>& OutQueueCreateInfos)
 {
     u32 nQueueFamilies = 0;
@@ -51,21 +51,12 @@ ResultValue<QueueManager> QueueManager::Create(vk::PhysicalDevice PhysDevice,
             }
             roleFlags[u32(QueueRole::Graphics)] = FromVulkanType(prop.queueFlags);
 
-            vk::Bool32 presentSupported{false};
-            vk::Result res = PhysDevice.getSurfaceSupportKHR(i, Surface, &presentSupported);
-            if (res == vk::Result::eSuccess)
+            if (Util::GetPresentationSupport(Instance, PhysDevice, i))
             {
-                if (presentSupported)
-                {
-                    presentFound = true;
-                    roleFamilies[u32(QueueRole::Present)] = i;
-                    roleFlags[u32(QueueRole::Present)] = FromVulkanType(prop.queueFlags);
-                    roleFlags[u32(QueueRole::Graphics)] |= QueueRoleFlagBits::Present;
-                }
-            }
-            else
-            {
-                CRVM_LOG(VulkanLogger, kWarning, "Failed to query presentation support for queue family {}", i);
+                presentFound = true;
+                roleFamilies[u32(QueueRole::Present)] = i;
+                roleFlags[u32(QueueRole::Present)] = FromVulkanType(prop.queueFlags);
+                roleFlags[u32(QueueRole::Graphics)] |= QueueRoleFlagBits::Present;
             }
         }
         else if (!computeFound && prop.queueFlags & vk::QueueFlagBits::eCompute && !(prop.queueFlags & vk::QueueFlagBits::eGraphics))
@@ -82,14 +73,12 @@ ResultValue<QueueManager> QueueManager::Create(vk::PhysicalDevice PhysDevice,
         }
         if (!presentFound)
         {
-            vk::Bool32 presentSupported{false};
-            vk::Result res = PhysDevice.getSurfaceSupportKHR(i, Surface, &presentSupported);
-            CRVM_LOG_IF(res != vk::Result::eSuccess, VulkanLogger, kWarning, "Failed to query presentation support for queue family {}", i);
-            if (presentSupported)
+            if (Util::GetPresentationSupport(Instance, PhysDevice, i))
             {
                 presentFound = true;
                 roleFamilies[u32(QueueRole::Present)] = i;
-                roleFlags[u32(QueueRole::Present)] = FromVulkanType(prop.queueFlags) | QueueRoleFlagBits::Present;
+                roleFlags[u32(QueueRole::Present)] = FromVulkanType(prop.queueFlags);
+                roleFlags[u32(QueueRole::Graphics)] |= QueueRoleFlagBits::Present;
             }
         }
         ++i;

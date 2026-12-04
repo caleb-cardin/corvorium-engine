@@ -68,16 +68,16 @@ Application::Application(eastl::string&& AppName)
     }
 
     Rendering::RenderCreateParams params{};
-    params.MainWindow = windowManager->GetWindow(MainWindowHandle);
-
     auto resolved = FileSystem->ResolveVirtualPath("shaders://");
     CRVM_ASSERT(resolved.has_value());
     params.ShaderIncludePaths.emplace_back(eastl::move(resolved.value()));
 
     resolved = FileSystem->ResolveVirtualPath("shaders://include/shaders");
-    params.ShaderIncludePaths.emplace_back(eastl::move(resolved.value()));
     CRVM_ASSERT(resolved.has_value());
+    params.ShaderIncludePaths.emplace_back(eastl::move(resolved.value()));
     Renderer = eastl::make_unique<Rendering::Renderer>(Rendering::RenderingAPI::Vulkan, EventBus.get(), params);
+
+    Renderer->GetCore()->InitializeWindow(windowManager->GetWindow(MainWindowHandle));
 
     Initialized = true;
 }
@@ -91,14 +91,51 @@ bool Application::IsInitialized() const
 
 void Application::Run()
 {
+    Rendering::IRenderCore* renderCore = Renderer->GetCore();
+
+    auto shaderPathRes = FileSystem->ResolveVirtualPath("shaders://Test.slang");;
+    if (!shaderPathRes.has_value()) return;
+    auto shaderRes = renderCore->ShaderCreate(shaderPathRes.value());
+    if (!shaderRes.has_value()) return;
+    Rendering::ShaderHandle testShader = shaderRes.value();
+
+    Rendering::GraphicsPipelineCreateParams params{};
+    params.Module = testShader;
+    params.Primitive = Rendering::PrimitiveType::TriangleList;
+    params.DepthTest = Rendering::DepthTestType::Default;
+    params.ColorBlend = Rendering::ColorBlendType::Alpha;
+
+    auto pipelineRes = renderCore->PipelineCreate(params);
+    if (!pipelineRes.has_value()) return;
+    Rendering::PipelineHandle testPipeline = pipelineRes.value();
+
     while (!OSSubsys->GetWindowManager()->IsWindowClosed(MainWindowHandle))
     {
-        OS::WindowManager::PollEvents();
-
-        if (Renderer->BeginFrame(MainWindowHandle))
+        if (renderCore->BeginFrame() == Rendering::RenderResult::Success)
         {
-            Renderer->EndFrame(MainWindowHandle);
+            if (renderCore->BeginWindow(MainWindowHandle) != Rendering::RenderResult::Success)
+            {
+                renderCore->EndFrame();
+                continue;
+            }
+
+            auto cbRes = renderCore->AllocateCommandBuffer(MainWindowHandle, 0.f);
+            if (!cbRes.has_value()) return;
+            Rendering::CommandBuffer cb = eastl::move(cbRes.value());
+
+            if (cb.Begin())
+            {
+                cb.BeginRendering();
+                cb.BindGraphicsPipeline(testPipeline);
+                cb.Draw(3);
+                cb.EndRendering();
+                cb.End();
+            }
+
+            renderCore->EndFrame();
         }
+
+        OS::WindowManager::PollEvents();
     }
 
 }

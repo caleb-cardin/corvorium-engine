@@ -12,72 +12,50 @@ import :VulkanSwapchain;
 import :VulkanCore;
 
 namespace Corvorium::Rendering::Vulkan {
-VulkanSwapchain::VulkanSwapchain(const VulkanSwapchainCreateParams& Params)
+ResultValue<VulkanSwapchain> VulkanSwapchain::Create(const VulkanSwapchainCreateParams& Params)
 {
     CRVM_ASSERT(Params.Core);
     CRVM_ASSERT(Params.Window);
-    Core = Params.Core;
-    Window = Params.Window;
 
-    Surface = Util::CreateWindowSurface(Params.Instance, Window);
+    VulkanSwapchain swapchain{};
 
-    vk::PhysicalDevice physicalDevice = Core->GetPhysicalDevice();
-    vk::ResultValue result = physicalDevice.getSurfaceSupportKHR(Params.PresentQueue, Surface);
+    swapchain.Core = Params.Core;
+    swapchain.Window = Params.Window;
+
+    swapchain.Surface = Util::CreateWindowSurface(Params.Instance, swapchain.Window);
+    swapchain.SelectSurfaceFormats();
+
+    vk::PhysicalDevice physicalDevice = Params.Core->GetPhysicalDevice();
+    vk::ResultValue result = physicalDevice.getSurfaceSupportKHR(Params.PresentQueue, swapchain.Surface);
     if (!result.has_value() || !result.value)
     {
         CRVM_LOG(VulkanLogger, kError, "Swapchain present not supported for provided queue family.");
-        Params.Instance.destroySurfaceKHR(Surface);
-        return;
+        Params.Instance.destroySurfaceKHR(swapchain.Surface);
+        return ResultError(RenderResult::InitializationFailed);
     }
 
-    bool initialized = Initialize(Params);
-    CRVM_ASSERT(initialized);
-}
+    if (auto res = swapchain.CreateOrRecreateSwapchain(); res != RenderResult::Success)
+    {
+        CRVM_LOG(VulkanLogger, kError, "Failed to create swapchain.");
+        swapchain.Teardown();
+        return ResultError(res);
+    }
 
-VulkanSwapchain::VulkanSwapchain(VulkanCore* InCore, vk::SurfaceKHR InSurface)
-    : Core{InCore}
-    , Surface{InSurface}
-{}
+    if (!swapchain.CreateSyncPrimitives())
+    {
+        CRVM_LOG(VulkanLogger, kError, "Failed to create swapchain sync primitives.");
+        swapchain.Teardown();
+        return ResultError(RenderResult::InitializationFailed);
+    }
+
+    return swapchain;
+}
 
 VulkanSwapchain::~VulkanSwapchain()
 {
     Teardown();
 }
 
-bool VulkanSwapchain::Initialize(const VulkanSwapchainCreateParams& Params)
-{
-    Core = Params.Core;
-    Window = Params.Window;
-    u32 queueFamily = Core->GetQueueFamily(QueueRole::Graphics);
-
-    vk::CommandPoolCreateInfo cmdPoolInfo;
-    cmdPoolInfo.flags = vk::CommandPoolCreateFlagBits::eResetCommandBuffer;
-    cmdPoolInfo.queueFamilyIndex = queueFamily;
-
-    vk::Device device = Core->GetDevice();
-    for (auto& cmdPool: FrameCommandPools)
-    {
-        vk::ResultValue result = device.createCommandPool(cmdPoolInfo);
-        CRVM_LOG_RETURN_IF(!result.has_value(), false, VulkanLogger, kError, "Failed to create swapchain command pools.");
-        cmdPool = result.value;
-    }
-
-    if (CreateOrRecreateSwapchain() != RenderResult::Success)
-    {
-        CRVM_LOG(VulkanLogger, kError, "Failed to create swapchain.");
-        Teardown();
-        return false;
-    }
-
-    if (!CreateSyncPrimitives())
-    {
-        CRVM_LOG(VulkanLogger, kError, "Failed to create swapchain sync primitives.");
-        Teardown();
-        return false;
-    }
-
-    return true;
-}
 
 void VulkanSwapchain::Teardown()
 {
@@ -87,34 +65,17 @@ void VulkanSwapchain::Teardown()
     {
         ReleaseCommandResources();
 
-        for (auto view: ImageViews) device.destroyImageView(view);
-        ImageViews.clear();
-        Images.clear();
+        for (auto view: FramebufferImageViews) device.destroyImageView(view);
+        FramebufferImageViews.clear();
+        FramebufferImages.clear();
 
+        for (auto& pColor: ColorImages) pColor.reset();
         for (auto& pDepth: DepthImages) pDepth.reset();
 
         if (Swapchain)
         {
             device.destroySwapchainKHR(Swapchain);
             Swapchain = nullptr;
-        }
-
-        for (auto& cmdPool: FrameCommandPools)
-        {
-            if (cmdPool)
-            {
-                device.destroyCommandPool(cmdPool);
-                cmdPool = nullptr;
-            }
-        }
-
-        for (auto& fence: InFlightFences)
-        {
-            if (fence)
-            {
-                device.destroyFence(fence);
-                fence = nullptr;
-            }
         }
 
         for (auto& sem: ImageAvailableSemaphores)
@@ -158,12 +119,12 @@ RenderResult VulkanSwapchain::CreateOrRecreateSwapchain()
     if (Swapchain)
     {
         oldSwapchain = Swapchain;
-        Images.clear();
-        for (auto view: ImageViews)
+        FramebufferImages.clear();
+        for (auto view: FramebufferImageViews)
         {
             device.destroyImageView(view);
         }
-        ImageViews.clear();
+        FramebufferImageViews.clear();
 
         for (auto& pDepthImage: DepthImages)
         {
@@ -172,8 +133,6 @@ RenderResult VulkanSwapchain::CreateOrRecreateSwapchain()
     }
 
     // Surface query
-
-    const Util::SurfaceInfo& surfaceInfo = Core->GetSurfaceInfo();
 
     vk::PhysicalDeviceSurfaceInfo2KHR surfaceInfo2;
     surfaceInfo2.surface = Surface;
@@ -208,17 +167,17 @@ RenderResult VulkanSwapchain::CreateOrRecreateSwapchain()
     info.minImageCount = surfaceCaps.surfaceCapabilities.maxImageCount
                              ? std::min(surfaceCaps.surfaceCapabilities.minImageCount + 1, surfaceCaps.surfaceCapabilities.maxImageCount)
                              : surfaceCaps.surfaceCapabilities.minImageCount + 1;
-    info.imageFormat = surfaceInfo.ColorFormat.format;
-    info.imageColorSpace = surfaceInfo.ColorFormat.colorSpace;
+    info.imageFormat = FormatMode.ColorFormat.format;
+    info.imageColorSpace = FormatMode.ColorFormat.colorSpace;
     info.imageExtent = extent;
     info.imageArrayLayers = 1;
-    info.imageUsage = vk::ImageUsageFlagBits::eColorAttachment;
+    info.imageUsage = vk::ImageUsageFlagBits::eColorAttachment | vk::ImageUsageFlagBits::eTransferDst;
     info.imageSharingMode = vk::SharingMode::eExclusive;
     info.queueFamilyIndexCount = 1;
     info.pQueueFamilyIndices = &queueFamilyRes.value();
     info.preTransform = surfaceCaps.surfaceCapabilities.currentTransform;
     info.compositeAlpha = vk::CompositeAlphaFlagBitsKHR::eOpaque;
-    info.presentMode = surfaceInfo.PresentMode;
+    info.presentMode = FormatMode.PresentMode;
     info.clipped = true;
     info.oldSwapchain = oldSwapchain;
 
@@ -237,17 +196,17 @@ RenderResult VulkanSwapchain::CreateOrRecreateSwapchain()
     u32 imageCount;
     res = device.getSwapchainImagesKHR(Swapchain, &imageCount, nullptr);
     CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, RenderResult::InternalError, VulkanLogger, kError, "Failed to get swapchain images.");
-    Images.resize(imageCount);
-    res = device.getSwapchainImagesKHR(Swapchain, &imageCount, Images.data());
+    FramebufferImages.resize(imageCount);
+    res = device.getSwapchainImagesKHR(Swapchain, &imageCount, FramebufferImages.data());
     CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, RenderResult::InternalError, VulkanLogger, kError, "Failed to get swapchain images.");
 
-    ImageViews.resize(imageCount);
-    for (u32 i = 0; const auto& image: Images)
+    FramebufferImageViews.resize(imageCount);
+    for (u32 i = 0; const auto& image: FramebufferImages)
     {
         vk::ImageViewCreateInfo viewInfo;
         viewInfo.image = image;
         viewInfo.viewType = vk::ImageViewType::e2D;
-        viewInfo.format = surfaceInfo.ColorFormat.format;
+        viewInfo.format = FormatMode.ColorFormat.format;
         viewInfo.components = vk::ComponentMapping{};
         viewInfo.subresourceRange = vk::ImageSubresourceRange{vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1};
         auto viewResult = device.createImageView(viewInfo);
@@ -256,16 +215,32 @@ RenderResult VulkanSwapchain::CreateOrRecreateSwapchain()
                            VulkanLogger,
                            kError,
                            "Failed to create swapchain image views.");
-        ImageViews[i] = viewResult.value;
+        FramebufferImageViews[i] = viewResult.value;
         ++i;
     }
 
-    // Swapchain depth stencil attachments
+    // Color render targets
     ImageCreateParams params;
     params.Core = Core;
     params.Extent = vk::Extent3D{extent.width, extent.height, 1};
-    params.Format = surfaceInfo.DepthStencilFormat;
+    params.Format = Core->GetConfig().RenderTargetFormats.Color;
     params.QueueFamilies = eastl::span<u32>(&queueFamilyRes.value(), 1);
+    params.Usage = vk::ImageUsageFlagBits::eColorAttachment | vk::ImageUsageFlagBits::eTransferSrc | vk::ImageUsageFlagBits::eTransferDst;
+
+    for (auto& pColorImage: ColorImages)
+    {
+        ResultValue<VulkanImage> colorResult = VulkanImage::Create(params);
+        CRVM_LOG_RETURN_IF(!colorResult.has_value(),
+                           RenderResult::InitializationFailed,
+                           VulkanLogger,
+                           kCritical,
+                           "Failed to create depth attachment images.");
+        pColorImage = eastl::make_unique<VulkanImage>(eastl::move(colorResult.value()));
+    }
+
+
+    // Swapchain depth stencil attachments
+    params.Format = Core->GetConfig().RenderTargetFormats.DepthStencil;
     params.Usage = vk::ImageUsageFlagBits::eDepthStencilAttachment;
 
     for (auto& pDepthImage: DepthImages)
@@ -287,14 +262,7 @@ RenderResult VulkanSwapchain::CreateOrRecreateSwapchain()
 bool VulkanSwapchain::CreateSyncPrimitives()
 {
     vk::Device device = Core->GetDevice();
-    vk::FenceCreateInfo fenceInfo{};
-    fenceInfo.flags = vk::FenceCreateFlagBits::eSignaled;
-    for (auto& fence: InFlightFences)
-    {
-        auto result = device.createFence(fenceInfo);
-        if (!result.has_value()) return false;
-        fence = result.value;
-    }
+
     vk::SemaphoreCreateInfo semaphoreInfo{};
     for (auto& semaphore: ImageAvailableSemaphores)
     {
@@ -302,7 +270,7 @@ bool VulkanSwapchain::CreateSyncPrimitives()
         if (!result.has_value()) return false;
         semaphore = result.value;
     }
-    FrameCompleteSemaphores.resize(Images.size());
+    FrameCompleteSemaphores.resize(FramebufferImages.size());
     for (auto& semaphore: FrameCompleteSemaphores)
     {
         auto result = device.createSemaphore(semaphoreInfo);
@@ -310,6 +278,33 @@ bool VulkanSwapchain::CreateSyncPrimitives()
         semaphore = result.value;
     }
     return true;
+}
+
+bool VulkanSwapchain::RecreateFrameCompleteSema(u32 NewCount)
+{
+    vk::Device device = Core->GetDevice();
+    const vk::SemaphoreCreateInfo semaphoreInfo{};
+    const u32 oldCount = FrameCompleteSemaphores.size();
+    if (NewCount == oldCount) return true;
+    else if (NewCount > oldCount)
+    {
+        FrameCompleteSemaphores.resize(NewCount);
+        for (u32 i = oldCount; i < NewCount; ++i)
+        {
+            auto result = device.createSemaphore(semaphoreInfo);
+            if (!result.has_value()) return false;
+            FrameCompleteSemaphores[i] = result.value;
+        }
+        return true;
+    }
+    else // NewCount < oldCount
+    {
+        for (u32 i = NewCount; i < oldCount; ++i)
+        {
+            device.destroySemaphore(FrameCompleteSemaphores[i]);
+        }
+        FrameCompleteSemaphores.resize(NewCount);
+    }
 }
 
 void VulkanSwapchain::OnWindowResized(u32 Width, u32 Height)
@@ -321,70 +316,180 @@ void VulkanSwapchain::OnWindowResized(u32 Width, u32 Height)
         bIsMinimized = false;
 }
 
-vk::Result VulkanSwapchain::WaitForFence() const
+vk::Result VulkanSwapchain::AcquireImage(const u32 Frame)
 {
     vk::Device device = Core->GetDevice();
-    vk::Result res = device.waitForFences(1, &InFlightFences[CurrentFrame], true, kMaxTimeout);
-    CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, res, VulkanLogger, kError, "Failed to wait for swapchain fences.");
-
-    auto* bindlessMngr = Core->GetBindlessManager();
-    bindlessMngr->NotifyFrameCompleted(CurrentFrame);
-
-    return vk::Result::eSuccess;
-}
-
-vk::Result VulkanSwapchain::AcquireImage()
-{
-    vk::Device device = Core->GetDevice();
-    vk::ResultValue result = device.acquireNextImageKHR(Swapchain, kMaxTimeout, ImageAvailableSemaphores[CurrentFrame]);
+    auto result = device.acquireNextImageKHR(Swapchain, kMaxTimeout, ImageAvailableSemaphores[Frame]);
     if (result.result == vk::Result::eSuboptimalKHR) bIsOutOfDate = true;
-    CRVM_LOG_RETURN_IF(!result.has_value(),
+    CRVM_LOG_RETURN_IF(!result.has_value() && (result.result != vk::Result::eSuboptimalKHR),
                        result.result,
                        VulkanLogger,
                        kError,
                        "Failed to acquire swapchain image.");
     LastAcquiredImage = result.value;
+
+    FrameCommandLists[Frame].CommandBuffers.clear();
+
+    InitializeCommandList(Frame);
+
     return vk::Result::eSuccess;
 }
 
-vk::Result VulkanSwapchain::Reset()
+vk::Result VulkanSwapchain::AllocateCommandBuffer(const u32 Frame, i32 Priority, vk::CommandBuffer& OutCmdBuf)
 {
-    vk::Device device = Core->GetDevice();
-    vk::Result res = device.resetCommandPool(FrameCommandPools[CurrentFrame]);
-    CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, res, VulkanLogger, kError, "Failed to reset swapchain frame data.");
-    res = device.resetFences(1, &InFlightFences[CurrentFrame]);
-    CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, res, VulkanLogger, kError, "Failed to reset swapchain fences.");
-    FrameCommandLists[CurrentFrame].CommandBuffers.clear();
-    return vk::Result::eSuccess;
+    if (Priority == kOrderPriorityMax) Priority--;
+    if (Priority == kOrderPriorityMin) Priority++;
+    return AllocateCommandBuffer_Internal(Frame, Priority, OutCmdBuf);
+}
+
+VulkanSwapchainSubmitInfo VulkanSwapchain::CollectSubmitInfo(u32 Frame)
+{
+    FrameCommandLists[Frame].Sort();
+    const eastl::vector<FrameCommandList::OrderedBuffer>& cmdListBuffers = FrameCommandLists[Frame].CommandBuffers;
+
+    VulkanSwapchainSubmitInfo retInfo{};
+    retInfo.CommandBuffersInfo.resize(cmdListBuffers.size());
+    eastl::transform(cmdListBuffers.begin(),
+                     cmdListBuffers.end(),
+                     retInfo.CommandBuffersInfo.begin(),
+                     [](const FrameCommandList::OrderedBuffer& In) {
+                         return vk::CommandBufferSubmitInfo{In.Cb};
+                     });
+
+    retInfo.WaitSemaphoreInfo.semaphore = ImageAvailableSemaphores[Frame];
+    retInfo.WaitSemaphoreInfo.stageMask = vk::PipelineStageFlagBits2::eColorAttachmentOutput;
+    retInfo.WaitSemaphoreInfo.deviceIndex = 0;
+
+    retInfo.SignalSemaphoreInfo.semaphore = FrameCompleteSemaphores[LastAcquiredImage];
+    retInfo.SignalSemaphoreInfo.stageMask = vk::PipelineStageFlagBits2::eAllCommands;
+    retInfo.SignalSemaphoreInfo.deviceIndex = 0;
+
+    return retInfo;
+}
+
+void VulkanSwapchain::GetPresentInfo(vk::SwapchainKHR& OutSwapchain, vk::Semaphore& OutFrameCompleteSemaphore, u32& OutImageIndex) const
+{
+    OutSwapchain = Swapchain;
+    OutFrameCompleteSemaphore = FrameCompleteSemaphores[LastAcquiredImage];
+    OutImageIndex = LastAcquiredImage;
+}
+
+void VulkanSwapchain::HandlePresentResult(vk::Result Result)
+{
+    switch (Result)
+    {
+    case vk::Result::eSuboptimalKHR:
+        [[fallthrough]];
+    case vk::Result::eErrorOutOfDateKHR:
+        bIsOutOfDate = true;
+        break;
+    case vk::Result::eSuccess:
+        break;
+    default:
+        CRVM_ASSERT_MSG(false, "Unexpected presentation error");
+    }
+}
+
+void VulkanSwapchain::FillRenderingInfo(vk::RenderingAttachmentInfo& ColorAttachment,
+                                        vk::RenderingAttachmentInfo& DepthAttachment,
+                                        vk::RenderingInfo& RenderInfo) const
+{
+    ColorAttachment.imageView = ColorImages[Core->GetCurrentFrame()]->GetImageView();
+    ColorAttachment.imageLayout = vk::ImageLayout::eColorAttachmentOptimal;
+    // TODO : MSAA
+    ColorAttachment.storeOp = vk::AttachmentStoreOp::eStore;
+    ColorAttachment.loadOp = vk::AttachmentLoadOp::eClear;
+    ColorAttachment.clearValue = vk::ClearColorValue{0.f, 0.f, 0.f, 1.f};
+
+    DepthAttachment.imageView = DepthImages[Core->GetCurrentFrame()]->GetImageView();
+    DepthAttachment.imageLayout = vk::ImageLayout::eDepthStencilAttachmentOptimal;
+    DepthAttachment.loadOp = vk::AttachmentLoadOp::eClear;
+    DepthAttachment.storeOp = vk::AttachmentStoreOp::eStore;
+    DepthAttachment.clearValue = vk::ClearDepthStencilValue{1.f, 0};
+
+    RenderInfo.renderArea = vk::Rect2D{{0, 0}, CurrentExtent};
+    RenderInfo.layerCount = 1;
+    RenderInfo.colorAttachmentCount = 1;
+    RenderInfo.pColorAttachments = &ColorAttachment;
+    RenderInfo.pDepthAttachment = &DepthAttachment;
 }
 
 void VulkanSwapchain::ReleaseCommandResources()
 {
     vk::Device device = Core->GetDevice();
-    for (auto& cmdPool: FrameCommandPools)
-    {
-        vk::Result res = device.resetCommandPool(cmdPool, vk::CommandPoolResetFlagBits::eReleaseResources);
-        if (res != vk::Result::eSuccess)
-            CRVM_LOG(VulkanLogger, kError, "Failed to reset swapchain frame data.");
-    }
     for (auto& cmdList: FrameCommandLists)
     {
         cmdList.CommandBuffers.clear();
     }
 }
 
-vk::Result VulkanSwapchain::InitializeCommandList()
+static vk::SurfaceFormat2KHR SelectOptimalFormat(const eastl::vector<vk::SurfaceFormat2KHR>& Formats)
 {
+    for (const auto& format: Formats)
+    {
+        if (format.surfaceFormat.format == vk::Format::eB8G8R8A8Srgb && format.surfaceFormat.colorSpace == vk::ColorSpaceKHR::eSrgbNonlinear)
+        {
+            return format;
+        }
+    }
+    return Formats[0];
+}
+
+static vk::PresentModeKHR SelectOptimalPresentMode(const eastl::vector<vk::PresentModeKHR>& Modes)
+{
+    for (const auto& mode: Modes) { if (mode == vk::PresentModeKHR::eMailbox) return mode; }
+    return vk::PresentModeKHR::eFifo;
+}
+
+bool VulkanSwapchain::SelectSurfaceFormats()
+{
+    CRVM_ASSERT(Surface);
+    vk::PhysicalDevice physicalDevice = Core->GetPhysicalDevice();
+
+    vk::PhysicalDeviceSurfaceInfo2KHR surfaceInfo;
+    surfaceInfo.surface = Surface;
+    vk::SurfaceCapabilities2KHR surfaceCaps;
+    vk::Result res = physicalDevice.getSurfaceCapabilities2KHR(&surfaceInfo, &surfaceCaps);
+    CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, false, VulkanLogger, kError, "Failed to get surface capabilities.");
+
+    u32 formatCount = 0;
+    res = physicalDevice.getSurfaceFormats2KHR(&surfaceInfo, &formatCount, nullptr);
+    CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, false, VulkanLogger, kError, "Failed to get surface formats.");
+    eastl::vector<vk::SurfaceFormat2KHR> surfaceFormats{formatCount, vk::SurfaceFormat2KHR{}};
+    res = physicalDevice.getSurfaceFormats2KHR(&surfaceInfo, &formatCount, surfaceFormats.data());
+    CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, false, VulkanLogger, kError, "Failed to get surface formats.");
+
+    const vk::SurfaceFormat2KHR selectedFormat = SelectOptimalFormat(surfaceFormats);
+    FormatMode.ColorFormat = selectedFormat.surfaceFormat;
+
+    u32 presentModeCount = 0;
+    res = physicalDevice.getSurfacePresentModesKHR(Surface, &presentModeCount, nullptr);
+    CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, false, VulkanLogger, kError, "Failed to get surface present modes.");
+    eastl::vector<vk::PresentModeKHR> surfacePresentModes{presentModeCount, vk::PresentModeKHR{}};
+    res = physicalDevice.getSurfacePresentModesKHR(Surface, &presentModeCount, surfacePresentModes.data());
+    CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, false, VulkanLogger, kError, "Failed to get surface present modes.");
+
+    FormatMode.PresentMode = SelectOptimalPresentMode(surfacePresentModes);
+
+    return true;
+}
+
+vk::Result VulkanSwapchain::InitializeCommandList(const u32 Frame)
+{
+    // Begin
     vk::CommandBuffer cbBegin;
-    vk::Result res = AllocateCommandBuffer(kOrderPriorityMax, cbBegin);
+    vk::Result res = AllocateCommandBuffer_Internal(Frame, kOrderPriorityMax, cbBegin);
+    CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, res, VulkanLogger, kError, "Failed to initialize swapchain commands.");
 
     vk::CommandBufferBeginInfo beginInfo;
-    vk::Result beginResult = cbBegin.begin(beginInfo);
-    CRVM_LOG_RETURN_IF(beginResult != vk::Result::eSuccess, res, VulkanLogger, kError, "Failed to being command recording.");
+    res = cbBegin.begin(beginInfo);
+    CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, res, VulkanLogger, kError, "Failed to initialize swapchain commands.");
 
     // Pipeline barrier
-    eastl::array<vk::ImageMemoryBarrier2, 2> barriers{};
-    vk::ImageMemoryBarrier2& imgBarrier = barriers[0];
+
+    // Current ColorImage: Undefined -> ColorAttachmentOptimal
+    eastl::array<vk::ImageMemoryBarrier2, 2> beginBarriers{};
+    vk::ImageMemoryBarrier2& imgBarrier = beginBarriers[0];
     imgBarrier.srcStageMask = vk::PipelineStageFlagBits2::eColorAttachmentOutput;
     imgBarrier.srcAccessMask = vk::AccessFlagBits2::eNone;
     imgBarrier.dstStageMask = vk::PipelineStageFlagBits2::eColorAttachmentOutput;
@@ -393,7 +498,7 @@ vk::Result VulkanSwapchain::InitializeCommandList()
     imgBarrier.newLayout = vk::ImageLayout::eColorAttachmentOptimal;
     imgBarrier.srcQueueFamilyIndex = vk::QueueFamilyIgnored;
     imgBarrier.dstQueueFamilyIndex = vk::QueueFamilyIgnored;
-    imgBarrier.image = GetImage(LastAcquiredImage);
+    imgBarrier.image = GetColorImage(Frame);
     imgBarrier.subresourceRange = vk::ImageSubresourceRange{
         vk::ImageAspectFlagBits::eColor,
         0u,
@@ -402,7 +507,7 @@ vk::Result VulkanSwapchain::InitializeCommandList()
         1u
     };
 
-    vk::ImageMemoryBarrier2& depthBarrier = barriers[1];
+    vk::ImageMemoryBarrier2& depthBarrier = beginBarriers[1];
     depthBarrier.srcStageMask = vk::PipelineStageFlagBits2::eTopOfPipe;
     depthBarrier.srcAccessMask = vk::AccessFlagBits2::eNone;
     depthBarrier.dstStageMask = vk::PipelineStageFlagBits2::eEarlyFragmentTests | vk::PipelineStageFlagBits2::eLateFragmentTests;
@@ -411,7 +516,7 @@ vk::Result VulkanSwapchain::InitializeCommandList()
     depthBarrier.newLayout = vk::ImageLayout::eDepthStencilAttachmentOptimal;
     depthBarrier.srcQueueFamilyIndex = vk::QueueFamilyIgnored;
     depthBarrier.dstQueueFamilyIndex = vk::QueueFamilyIgnored;
-    depthBarrier.image = DepthImages[CurrentFrame]->GetImage();
+    depthBarrier.image = DepthImages[Frame]->GetImage();
     depthBarrier.subresourceRange = vk::ImageSubresourceRange{
         vk::ImageAspectFlagBits::eDepth | vk::ImageAspectFlagBits::eStencil,
         0u,
@@ -421,40 +526,99 @@ vk::Result VulkanSwapchain::InitializeCommandList()
     };
 
     vk::DependencyInfo beginDep;
-    beginDep.imageMemoryBarrierCount = static_cast<u32>(barriers.size());
-    beginDep.pImageMemoryBarriers = barriers.data();
+    beginDep.imageMemoryBarrierCount = static_cast<u32>(beginBarriers.size());
+    beginDep.pImageMemoryBarriers = beginBarriers.data();
 
     cbBegin.pipelineBarrier2(beginDep);
 
     auto endResult = cbBegin.end();
-    CRVM_LOG_RETURN_IF(endResult != vk::Result::eSuccess, res, VulkanLogger, kError, "Failed to end command recording.");
+    CRVM_LOG_RETURN_IF(endResult != vk::Result::eSuccess, res, VulkanLogger, kError, "Failed to initialize swapchain commands.");
 
     // END
     vk::CommandBuffer cbEnd;
-    res = AllocateCommandBuffer(kOrderPriorityMin, cbEnd);
-    CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, res, VulkanLogger, kError, "Failed to begin command recording.");
-    beginResult = cbEnd.begin(beginInfo);
-    CRVM_LOG_RETURN_IF(beginResult != vk::Result::eSuccess, res, VulkanLogger, kError, "Failed to being command recording.");
+    res = AllocateCommandBuffer_Internal(Frame, kOrderPriorityMin, cbEnd);
+    CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, res, VulkanLogger, kError, "Failed to initialize swapchain commands.");
+    res = cbEnd.begin(beginInfo);
+    CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, res, VulkanLogger, kError, "Failed to initialize swapchain commands.");
 
-    vk::ImageMemoryBarrier2 imgBarrierEnd;
-    imgBarrierEnd.srcStageMask = vk::PipelineStageFlagBits2::eColorAttachmentOutput;
-    imgBarrierEnd.srcAccessMask = vk::AccessFlagBits2::eColorAttachmentWrite;
-    imgBarrierEnd.dstStageMask = vk::PipelineStageFlagBits2::eNone;
-    imgBarrierEnd.dstAccessMask = vk::AccessFlagBits2::eNone;
-    imgBarrierEnd.oldLayout = vk::ImageLayout::eColorAttachmentOptimal;
-    imgBarrierEnd.newLayout = vk::ImageLayout::ePresentSrcKHR;
-    imgBarrierEnd.srcQueueFamilyIndex = vk::QueueFamilyIgnored;
-    imgBarrierEnd.dstQueueFamilyIndex = vk::QueueFamilyIgnored;
-    imgBarrierEnd.subresourceRange = vk::ImageSubresourceRange{
+    eastl::array<vk::ImageMemoryBarrier2, 2> blitBarriers{};
+
+    // Current ColorImage: ColorAttachmentOptimal -> TransferSrc
+    vk::ImageMemoryBarrier2& colorToTransferSrc = blitBarriers[0];
+    colorToTransferSrc.srcStageMask = vk::PipelineStageFlagBits2::eColorAttachmentOutput;
+    colorToTransferSrc.srcAccessMask = vk::AccessFlagBits2::eColorAttachmentWrite;
+    colorToTransferSrc.dstStageMask = vk::PipelineStageFlagBits2::eTransfer;
+    colorToTransferSrc.dstAccessMask = vk::AccessFlagBits2::eTransferRead;
+    colorToTransferSrc.oldLayout = vk::ImageLayout::eColorAttachmentOptimal;
+    colorToTransferSrc.newLayout = vk::ImageLayout::eTransferSrcOptimal;
+    colorToTransferSrc.srcQueueFamilyIndex = vk::QueueFamilyIgnored;
+    colorToTransferSrc.dstQueueFamilyIndex = vk::QueueFamilyIgnored;
+    colorToTransferSrc.image = GetColorImage(Frame);
+    colorToTransferSrc.subresourceRange = vk::ImageSubresourceRange{
         vk::ImageAspectFlagBits::eColor,
         0u, 1u, 0u, 1u
     };
 
-    imgBarrierEnd.image = GetImage(LastAcquiredImage);
+    vk::ImageMemoryBarrier2& framebufferToTransferDst = blitBarriers[1];
+    framebufferToTransferDst.srcStageMask = vk::PipelineStageFlagBits2::eColorAttachmentOutput;
+    framebufferToTransferDst.srcAccessMask = vk::AccessFlagBits2::eNone;
+    framebufferToTransferDst.dstStageMask = vk::PipelineStageFlagBits2::eTransfer;
+    framebufferToTransferDst.dstAccessMask = vk::AccessFlagBits2::eTransferWrite;
+    framebufferToTransferDst.oldLayout = vk::ImageLayout::eUndefined;
+    framebufferToTransferDst.newLayout = vk::ImageLayout::eTransferDstOptimal;
+    framebufferToTransferDst.srcQueueFamilyIndex = vk::QueueFamilyIgnored;
+    framebufferToTransferDst.dstQueueFamilyIndex = vk::QueueFamilyIgnored;
+    framebufferToTransferDst.image = GetFramebufferImage(LastAcquiredImage);
+    framebufferToTransferDst.subresourceRange = vk::ImageSubresourceRange{
+        vk::ImageAspectFlagBits::eColor,
+        0u, 1u, 0u, 1u
+    };
+
+    vk::DependencyInfo blitDep;
+    blitDep.imageMemoryBarrierCount = static_cast<u32>(blitBarriers.size());
+    blitDep.pImageMemoryBarriers = blitBarriers.data();
+
+    cbEnd.pipelineBarrier2(blitDep);
+
+    constexpr vk::ImageSubresourceLayers subresourceLayers{vk::ImageAspectFlagBits::eColor, 0, 0, 1};
+    constexpr  vk::Offset3D offset {0, 0, 0};
+    vk::ImageBlit2 region{};
+    region.srcSubresource = subresourceLayers;
+    region.srcOffsets[0] = offset;
+    region.srcOffsets[1] = vk::Offset3D{static_cast<i32>(CurrentExtent.width), static_cast<i32>(CurrentExtent.height), 1};
+    region.dstSubresource = subresourceLayers;
+    region.dstOffsets[0] = offset;
+    region.dstOffsets[1] = vk::Offset3D{static_cast<i32>(CurrentExtent.width), static_cast<i32>(CurrentExtent.height), 1};
+
+    vk::BlitImageInfo2 blitInfo{};
+    blitInfo.srcImage = GetColorImage(Frame);
+    blitInfo.srcImageLayout = vk::ImageLayout::eTransferSrcOptimal;
+    blitInfo.dstImage = GetFramebufferImage(LastAcquiredImage);
+    blitInfo.dstImageLayout = vk::ImageLayout::eTransferDstOptimal;
+    blitInfo.regionCount = 1;
+    blitInfo.pRegions = &region;
+    blitInfo.filter = vk::Filter::eNearest;
+
+    cbEnd.blitImage2(blitInfo);
+
+    vk::ImageMemoryBarrier2 framebufferToPresent;
+    framebufferToPresent.srcStageMask = vk::PipelineStageFlagBits2::eTransfer;
+    framebufferToPresent.srcAccessMask = vk::AccessFlagBits2::eTransferWrite;
+    framebufferToPresent.dstStageMask = vk::PipelineStageFlagBits2::eBottomOfPipe;
+    framebufferToPresent.dstAccessMask = vk::AccessFlagBits2::eNone;
+    framebufferToPresent.oldLayout = vk::ImageLayout::eTransferDstOptimal;
+    framebufferToPresent.newLayout = vk::ImageLayout::ePresentSrcKHR;
+    framebufferToPresent.srcQueueFamilyIndex = vk::QueueFamilyIgnored;
+    framebufferToPresent.dstQueueFamilyIndex = vk::QueueFamilyIgnored;
+    framebufferToPresent.image = GetFramebufferImage(LastAcquiredImage);
+    framebufferToPresent.subresourceRange = vk::ImageSubresourceRange{
+        vk::ImageAspectFlagBits::eColor,
+        0u, 1u, 0u, 1u
+    };
 
     vk::DependencyInfo endDep;
     endDep.imageMemoryBarrierCount = 1;
-    endDep.pImageMemoryBarriers = &imgBarrierEnd;
+    endDep.pImageMemoryBarriers = &framebufferToPresent;
 
     cbEnd.pipelineBarrier2(endDep);
 
@@ -464,108 +628,18 @@ vk::Result VulkanSwapchain::InitializeCommandList()
     return vk::Result::eSuccess;
 }
 
-vk::Result VulkanSwapchain::AllocateCommandBuffer(i32 Priority, vk::CommandBuffer& OutCmdBuf)
+vk::Result VulkanSwapchain::AllocateCommandBuffer_Internal(const u32 Frame, const i32 Priority, vk::CommandBuffer& OutCmdBuf)
 {
     vk::CommandBufferAllocateInfo info;
-    info.commandPool = FrameCommandPools[CurrentFrame];
+    info.commandPool = Core->GetFrameCommandPool(Frame);
     info.commandBufferCount = 1;
 
     vk::Device device = Core->GetDevice();
     vk::CommandBuffer Cb;
     vk::Result res = device.allocateCommandBuffers(&info, &Cb);
     CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, res, VulkanLogger, kError, "Failed to allocate command buffer.");
-    FrameCommandLists[CurrentFrame].CommandBuffers.emplace_back(FrameCommandList::OrderedBuffer{Priority, Cb});
+    FrameCommandLists[Frame].CommandBuffers.emplace_back(FrameCommandList::OrderedBuffer{Priority, Cb});
     OutCmdBuf = Cb;
     return vk::Result::eSuccess;
-}
-
-vk::Result VulkanSwapchain::CompleteFrame(VulkanQueue* SubmitQueue, VulkanQueue* PresentQueue)
-{
-    FrameCommandLists[CurrentFrame].Sort();
-    const eastl::vector<FrameCommandList::OrderedBuffer>& cmdListBuffers = FrameCommandLists[CurrentFrame].CommandBuffers;
-
-    eastl::vector<vk::CommandBuffer> cmdBuffers;
-    cmdBuffers.resize(cmdListBuffers.size());
-    eastl::transform(cmdListBuffers.begin(),
-                     cmdListBuffers.end(),
-                     cmdBuffers.begin(),
-                     [](const FrameCommandList::OrderedBuffer& In) {
-                         return In.Cb;
-                     });
-
-    vk::PipelineStageFlags2 waitFlag = vk::PipelineStageFlagBits2::eColorAttachmentOutput;
-
-    vk::SemaphoreSubmitInfo waitInfo{};
-    waitInfo.semaphore = ImageAvailableSemaphores[CurrentFrame];
-    waitInfo.stageMask = waitFlag;
-    waitInfo.deviceIndex = 0;
-
-    eastl::vector<vk::CommandBufferSubmitInfo> commandBufferInfos{cmdBuffers.size(), vk::CommandBufferSubmitInfo{}};
-    for (u32 i = 0; const auto& cmdBuffer: cmdBuffers)
-    {
-        vk::CommandBufferSubmitInfo& info = commandBufferInfos[i++];
-        info.commandBuffer = cmdBuffer;
-        info.deviceMask = 0x1;
-    }
-
-    vk::SemaphoreSubmitInfo signalInfo{};
-    signalInfo.semaphore = FrameCompleteSemaphores[LastAcquiredImage];
-    signalInfo.stageMask = vk::PipelineStageFlagBits2::eAllCommands;
-    signalInfo.deviceIndex = 0;
-
-    vk::SubmitInfo2 submitInfo{};
-    submitInfo.waitSemaphoreInfoCount = 1;
-    submitInfo.pWaitSemaphoreInfos = &waitInfo;
-    submitInfo.commandBufferInfoCount = static_cast<u32>(commandBufferInfos.size());
-    submitInfo.pCommandBufferInfos = commandBufferInfos.data();
-    submitInfo.signalSemaphoreInfoCount = 1;
-    submitInfo.pSignalSemaphoreInfos = &signalInfo;
-
-    vk::Result res = SubmitQueue->Submit(submitInfo, InFlightFences[CurrentFrame]);
-    CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, res, VulkanLogger, kError, "Failed to submit commands to queue.");
-
-    vk::PresentInfoKHR presentInfo;
-    presentInfo.waitSemaphoreCount = 1;
-    presentInfo.pWaitSemaphores = &FrameCompleteSemaphores[LastAcquiredImage];
-    presentInfo.swapchainCount = 1;
-    presentInfo.pSwapchains = Swapchain.Ref();
-    presentInfo.pImageIndices = &LastAcquiredImage;
-    presentInfo.pResults = &res;
-
-    res = PresentQueue->Present(presentInfo);
-    CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess && res != vk::Result::eSuboptimalKHR,
-                       res,
-                       VulkanLogger,
-                       kError,
-                       "Failed to submit commands to queue.");
-
-
-    CurrentFrame = (CurrentFrame + 1) % kMaxFramesInFlight;
-    return vk::Result::eSuccess;
-}
-
-void VulkanSwapchain::FillRenderingInfo(vk::RenderingAttachmentInfo& ColorAttachment,
-                                        vk::RenderingAttachmentInfo& DepthAttachment,
-                                        vk::RenderingInfo& RenderInfo) const
-{
-    ColorAttachment.imageView = GetImageView(LastAcquiredImage);
-    ColorAttachment.imageLayout = vk::ImageLayout::eColorAttachmentOptimal;
-    // TODO : MSAA
-    ColorAttachment.storeOp = vk::AttachmentStoreOp::eStore;
-    ColorAttachment.loadOp = vk::AttachmentLoadOp::eClear;
-    ColorAttachment.clearValue = vk::ClearColorValue{0.f, 0.f, 0.f, 1.f};
-
-    DepthAttachment.imageView = DepthImages[CurrentFrame]->GetImageView();
-    DepthAttachment.imageLayout = vk::ImageLayout::eDepthStencilAttachmentOptimal;
-    DepthAttachment.loadOp = vk::AttachmentLoadOp::eClear;
-    DepthAttachment.storeOp = vk::AttachmentStoreOp::eStore;
-    DepthAttachment.clearValue = vk::ClearDepthStencilValue{1.f, 0};
-
-
-    RenderInfo.renderArea = vk::Rect2D{{0, 0}, CurrentExtent};
-    RenderInfo.layerCount = 1;
-    RenderInfo.colorAttachmentCount = 1;
-    RenderInfo.pColorAttachments = &ColorAttachment;
-    RenderInfo.pDepthAttachment = &DepthAttachment;
 }
 }
