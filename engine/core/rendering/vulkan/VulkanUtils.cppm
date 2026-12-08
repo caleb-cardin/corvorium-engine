@@ -17,7 +17,6 @@ import Logging;
 import Debug;
 import Flags;
 import RenderingCommon;
-import OS;
 
 namespace vk::detail {
 extern DispatchLoaderDynamic defaultDispatchLoaderDynamic;
@@ -134,17 +133,6 @@ vk::Bool32 DebugCallback(
 bool GetPresentationSupport(const vk::Instance Instance, const vk::PhysicalDevice PhysicalDevice, u32 QueueFamily)
 {
     return glfwGetPhysicalDevicePresentationSupport(Instance, PhysicalDevice, QueueFamily);
-}
-
-vk::SurfaceKHR CreateWindowSurface(const vk::Instance Instance, const OS::Window* Window)
-{
-    vk::SurfaceKHR surface;
-    auto res = static_cast<vk::Result>(glfwCreateWindowSurface(Instance,
-                                                               static_cast<GLFWwindow*>(Window->GetWindowRaw()),
-                                                               nullptr,
-                                                               reinterpret_cast<VkSurfaceKHR*>(&surface)));
-    CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, nullptr, VulkanLogger, kError, "Failed to create surface.");
-    return surface;
 }
 
 void GetSupportedRenderTargetFormats(vk::PhysicalDevice PhysicalDevice, vk::Format& ColorFormat, vk::Format& DepthFormat)

@@ -5,7 +5,10 @@ target_sources(CorvoriumEngine
         Event.cppm
         GlobalEventBus.cppm
         EventType.cppm
-        #PRIVATE FILE_SET event_impl TYPE CXX_MODULES FILES
+
+        events/InputEvents.cppm
+        events/RenderEvents.cppm
+        events/WindowEvents.cppm
 )
 
 target_include_directories(CorvoriumEngine PUBLIC ./include)

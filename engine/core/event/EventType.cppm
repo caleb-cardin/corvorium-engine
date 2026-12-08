@@ -1,7 +1,7 @@
 // Copyright © 2026 Caleb Cardin. All rights reserved.
 module;
 
-export module Event:EventType;
+export module EventType;
 export import TypeDefs;
 export import Hash;
 import std;

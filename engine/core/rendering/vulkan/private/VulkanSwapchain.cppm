@@ -15,14 +15,12 @@ namespace Corvorium::Rendering::Vulkan {
 ResultValue<VulkanSwapchain> VulkanSwapchain::Create(const VulkanSwapchainCreateParams& Params)
 {
     CRVM_ASSERT(Params.Core);
-    CRVM_ASSERT(Params.Window);
+    CRVM_ASSERT(Params.Surface);
 
     VulkanSwapchain swapchain{};
 
     swapchain.Core = Params.Core;
-    swapchain.Window = Params.Window;
-
-    swapchain.Surface = Util::CreateWindowSurface(Params.Instance, swapchain.Window);
+    swapchain.Surface = Params.Surface;
     swapchain.SelectSurfaceFormats();
 
     vk::PhysicalDevice physicalDevice = Params.Core->GetPhysicalDevice();
@@ -141,18 +139,6 @@ RenderResult VulkanSwapchain::CreateOrRecreateSwapchain()
     CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, RenderResult::InternalError, VulkanLogger, kError, "Failed to get surface capabilities.");
 
     vk::Extent2D extent = surfaceCaps.surfaceCapabilities.currentExtent;
-    if (surfaceCaps.surfaceCapabilities.currentExtent.width == UINT32_MAX ||
-        surfaceCaps.surfaceCapabilities.currentExtent.height == UINT32_MAX)
-    {
-        Window->GetFramebufferSize(extent.width, extent.height);
-
-        extent.width = eastl::clamp(extent.width,
-                                    surfaceCaps.surfaceCapabilities.minImageExtent.width,
-                                    surfaceCaps.surfaceCapabilities.maxImageExtent.width);
-        extent.height = eastl::clamp(extent.height,
-                                     surfaceCaps.surfaceCapabilities.minImageExtent.height,
-                                     surfaceCaps.surfaceCapabilities.maxImageExtent.height);
-    }
     if (extent.width == 0 || extent.height == 0)
     {
         return RenderResult::WindowMinimized;

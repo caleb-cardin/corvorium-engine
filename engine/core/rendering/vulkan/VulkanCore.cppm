@@ -66,13 +66,13 @@ public:
 
     [[nodiscard]] bool Initialize(const RenderCreateParams& Params) override;
 
-    [[nodiscard]] RenderResult InitializeWindow(OS::Window* Window) override;
-    bool OnFramebufferResized(const OS::WindowFramebufferResizeEvent& Event) override;
-    bool OnWindowClosed(const OS::WindowCloseEvent& Event) override;
+    bool OnWindowOpened(const Windowing::WindowOpenEvent& Event) override;
+    bool OnFramebufferResized(const Windowing::WindowFramebufferResizeEvent& Event) override;
+    bool OnWindowClosed(const Windowing::WindowCloseEvent& Event) override;
 
     [[nodiscard]] RenderResult BeginFrame() override;
-    [[nodiscard]] RenderResult BeginWindow(OS::WindowHandle Window) override;
-    [[nodiscard]] ResultValue<CommandBuffer> AllocateCommandBuffer(OS::WindowHandle Window, i32 Priority) override;
+    [[nodiscard]] RenderResult BeginWindow(u16 Window) override;
+    [[nodiscard]] ResultValue<CommandBuffer> AllocateCommandBuffer(u16 Window, i32 Priority) override;
     [[nodiscard]] RenderResult EndFrame() override;
 
     [[nodiscard]] ResultValue<ShaderHandle> ShaderCreate(const eastl::string& Name) override;
@@ -134,9 +134,9 @@ private:
 
     eastl::array<FrameData, kMaxFramesInFlight> FrameDatas{};
     u32 CurrentFrame{0};
-    eastl::vector<OS::WindowHandle> FrameActiveSwapchains{};
+    eastl::vector<u16> FrameActiveSwapchains{};
 
-    eastl::vector_map<OS::WindowHandle, VulkanSwapchain> Swapchains{};
+    eastl::vector_map<u16, VulkanSwapchain> Swapchains{};
 
     eastl::unique_ptr<VulkanBindlessManager> BindlessManager{};
     eastl::unique_ptr<VulkanBufferManager> BufferManager{};

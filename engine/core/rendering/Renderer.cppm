@@ -4,6 +4,7 @@ module;
 #include "common/Assert.hpp"
 
 #include "EASTL/fixed_vector.h"
+#include "EASTL/string.h"
 #include "EASTL/unique_ptr.h"
 
 export module Rendering:Renderer;
@@ -16,7 +17,7 @@ import Event;
 namespace Corvorium::Rendering {
 export class CRVM_API Renderer {
 public:
-    Renderer(RenderingAPI Api, Event::GlobalEventBus* InEventHandler, const RenderCreateParams& Params);
+    Renderer(RenderingAPI Api, Event::GlobalEventBus* InEventHandler, const eastl::vector<eastl::string>& ShaderIncludePaths);
     ~Renderer();
 
     IRenderCore* GetCore() {return RenderCore.get();}
@@ -29,7 +30,7 @@ public:
 
 private:
     Auto<Event::GlobalEventBus*> EventHandler{nullptr};
-    eastl::fixed_vector<Event::EventRegisterTag, 2, false> UnsubEventList{};
+    eastl::fixed_vector<Event::EventRegisterTag, 3, false> UnsubEventList{};
     eastl::unique_ptr<IRenderCore> RenderCore{nullptr};
 };
 }

@@ -25,7 +25,7 @@ struct SwapchainInfo {
 struct VulkanSwapchainCreateParams {
     vk::Instance Instance;
     VulkanCore* Core;
-    OS::Window* Window;
+    vk::SurfaceKHR Surface;
     u32 GraphicsQueue;
     u32 PresentQueue;
 };
@@ -118,7 +118,6 @@ public:
 
 private:
     Auto<VulkanCore*> Core{nullptr};
-    Auto<OS::Window*> Window{nullptr};
 
     Auto<vk::SwapchainKHR> Swapchain{nullptr};
     Auto<vk::SurfaceKHR> Surface{nullptr};

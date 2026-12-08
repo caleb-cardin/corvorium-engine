@@ -6,13 +6,15 @@ module;
 
 #include "EASTL/string.h"
 #include "EASTL/unique_ptr.h"
+#include "EASTL/vector.h"
 
 #include "common/Logging.hpp"
 export module Application;
 import Logging;
 import Event;
 import IO;
-import OS;
+import Windowing;
+import Input;
 import Rendering;
 import VFS;
 
@@ -35,22 +37,27 @@ private:
     eastl::string Name;
     Log::Logger AppLogger;
     eastl::unique_ptr<Event::GlobalEventBus> EventBus{nullptr};
-    eastl::unique_ptr<OS::OSSubsystem> OSSubsys{nullptr};
+    eastl::unique_ptr<Input::InputSystem> InputSystem{nullptr};
+    eastl::unique_ptr<Windowing::WindowSystem> WindowSystem{nullptr};
     eastl::unique_ptr<VFS::VirtualFileSystem> FileSystem{nullptr};
     eastl::unique_ptr<Rendering::Renderer> Renderer{nullptr};
 
     bool Initialized{false};
 
-    OS::WindowHandle MainWindowHandle{};
+    Windowing::WindowId MainWindow{};
 };
 
 Application::Application(eastl::string&& AppName)
     : Name{eastl::move(AppName)}
     , AppLogger{Name}
     , EventBus{eastl::make_unique<Event::GlobalEventBus>()}
-    , OSSubsys{eastl::make_unique<OS::OSSubsystem>(EventBus.get())}
+    , InputSystem{eastl::make_unique<Input::InputSystem>()}
+    , WindowSystem{eastl::make_unique<Windowing::WindowSystem>()}
     , FileSystem{eastl::make_unique<VFS::VirtualFileSystem>()}
 {
+    InputSystem->Initialize(EventBus.get());
+    WindowSystem->Initialize(InputSystem.get(), EventBus.get());
+
     eastl::string physicalPath = (std::filesystem::current_path()
                                   / std::filesystem::path("resources")
                                   / std::filesystem::path("shaders")).string().c_str();
@@ -60,24 +67,24 @@ Application::Application(eastl::string&& AppName)
                     / std::filesystem::path("images")).string().c_str();
     FileSystem->Mount(physicalPath, "images");
 
-    auto* windowManager = OSSubsys->GetWindowManager();
-    MainWindowHandle = windowManager->NewWindow(1600, 900, Name.c_str());
-    if (MainWindowHandle == OS::WindowHandle::kInvalidHandle)
-    {
-        return;
-    }
-
-    Rendering::RenderCreateParams params{};
+    eastl::vector<eastl::string> shaderPaths{};
+    shaderPaths.reserve(2);
     auto resolved = FileSystem->ResolveVirtualPath("shaders://");
     CRVM_ASSERT(resolved.has_value());
-    params.ShaderIncludePaths.emplace_back(eastl::move(resolved.value()));
+    shaderPaths.emplace_back(eastl::move(resolved.value()));
 
     resolved = FileSystem->ResolveVirtualPath("shaders://include/shaders");
     CRVM_ASSERT(resolved.has_value());
-    params.ShaderIncludePaths.emplace_back(eastl::move(resolved.value()));
-    Renderer = eastl::make_unique<Rendering::Renderer>(Rendering::RenderingAPI::Vulkan, EventBus.get(), params);
+    shaderPaths.emplace_back(eastl::move(resolved.value()));
 
-    Renderer->GetCore()->InitializeWindow(windowManager->GetWindow(MainWindowHandle));
+    Renderer = eastl::make_unique<Rendering::Renderer>(Rendering::RenderingAPI::Vulkan, EventBus.get(), shaderPaths);
+
+    auto optWindow = WindowSystem->NewWindow(1600, 900, Name.c_str());
+    if (!optWindow.has_value())
+    {
+        return;
+    }
+    MainWindow = optWindow.value();
 
     Initialized = true;
 }
@@ -109,17 +116,26 @@ void Application::Run()
     if (!pipelineRes.has_value()) return;
     Rendering::PipelineHandle testPipeline = pipelineRes.value();
 
-    while (!OSSubsys->GetWindowManager()->IsWindowClosed(MainWindowHandle))
+    while (!WindowSystem->IsWindowClosed(MainWindow))
     {
+        WindowSystem->PollEvents();
+        InputSystem->Update();
+
         if (renderCore->BeginFrame() == Rendering::RenderResult::Success)
         {
-            if (renderCore->BeginWindow(MainWindowHandle) != Rendering::RenderResult::Success)
+            if (WindowSystem->IsWindowClosed(MainWindow))
+            {
+                renderCore->EndFrame();
+                break;
+            }
+
+            if (renderCore->BeginWindow(MainWindow) != Rendering::RenderResult::Success)
             {
                 renderCore->EndFrame();
                 continue;
             }
 
-            auto cbRes = renderCore->AllocateCommandBuffer(MainWindowHandle, 0.f);
+            auto cbRes = renderCore->AllocateCommandBuffer(MainWindow, 0.f);
             if (!cbRes.has_value()) return;
             Rendering::CommandBuffer cb = eastl::move(cbRes.value());
 
@@ -134,8 +150,6 @@ void Application::Run()
 
             renderCore->EndFrame();
         }
-
-        OS::WindowManager::PollEvents();
     }
 
 }

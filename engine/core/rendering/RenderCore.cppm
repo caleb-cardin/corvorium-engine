@@ -7,7 +7,7 @@ module;
 #include "EASTL/span.h"
 #include "EASTL/vector.h"
 export module Rendering:RenderCore;
-import OS;
+import WindowEvents;
 import RenderingCommon;
 import :Types;
 import :CommandBuffer;
@@ -20,16 +20,14 @@ public:
 
     static eastl::unique_ptr<IRenderCore> Create(RenderingAPI Api);
 
-    [[nodiscard]] virtual bool Initialize(const RenderCreateParams& Params) = 0;
-
-    [[nodiscard]] virtual RenderResult InitializeWindow(OS::Window* Window) = 0;
-    virtual bool OnFramebufferResized(const OS::WindowFramebufferResizeEvent& Event) = 0;
-    virtual bool OnWindowClosed(const OS::WindowCloseEvent& Event) = 0;
+    virtual bool OnWindowOpened(const Windowing::WindowOpenEvent& Event) = 0;
+    virtual bool OnFramebufferResized(const Windowing::WindowFramebufferResizeEvent& Event) = 0;
+    virtual bool OnWindowClosed(const Windowing::WindowCloseEvent& Event) = 0;
 
     // Rendering
     [[nodiscard]] virtual RenderResult BeginFrame() = 0;
-    [[nodiscard]] virtual RenderResult BeginWindow(OS::WindowHandle Window) = 0;
-    [[nodiscard]] virtual ResultValue<CommandBuffer> AllocateCommandBuffer(OS::WindowHandle Window, i32 Priority) = 0;
+    [[nodiscard]] virtual RenderResult BeginWindow(u16 Window) = 0;
+    [[nodiscard]] virtual ResultValue<CommandBuffer> AllocateCommandBuffer(u16 Window, i32 Priority) = 0;
     [[nodiscard]] virtual RenderResult EndFrame() = 0;
 
     // Shaders
@@ -52,6 +50,8 @@ public:
 
     [[nodiscard]] virtual RenderResult BufferWriteRange(const BufferRange& Range, void* Data, BufferUploadMode Mode) = 0;
     [[nodiscard]] virtual RenderResult BufferIsReady(BufferHandle Handle) = 0;
-
+protected:
+    friend class Renderer;
+    [[nodiscard]] virtual bool Initialize(const RenderCreateParams& Params) = 0;
 };
 }

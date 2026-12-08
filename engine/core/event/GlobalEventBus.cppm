@@ -8,7 +8,7 @@ module;
 #include "EASTL/vector.h"
 #include "EASTL/vector_map.h"
 export module Event:GlobalEventBus;
-import :EventType;
+import EventType;
 
 namespace Corvorium::Event {
 export enum class GlobalEventCategory : u8 {
@@ -111,9 +111,9 @@ public:
         LayeredEventCallbacks* callbacks{nullptr};
         if (!CallbackLayerMap.contains(hashIndex))
         {
-            auto [it, success] = CallbackLayerMap.insert(hashIndex);
-            CRVM_ASSERT(success);
-            callbacks = &it->second;
+            auto res = CallbackLayerMap.insert(hashIndex);
+            CRVM_ASSERT(res.second);
+            callbacks = &res.first->second;
         }
         else
         {
@@ -140,6 +140,7 @@ public:
     void Signal(E Event)
     {
         constexpr u64 hashIndex = E::EventId;
+        if (!CallbackLayerMap.contains(hashIndex)) return;
 
         auto it = CallbackLayerMap.find(hashIndex);
         if (it == CallbackLayerMap.end()) return;
@@ -148,12 +149,14 @@ public:
 
         for (auto& layer: callbacks)
         {
+            bool consumed = false;
             for (auto& data: layer.Data)
             {
                 if (!data.Cb.has_value()) continue;
-                bool consumed = data.Cb.value()(&Event, data.UserData);
+                consumed = data.Cb.value()(&Event, data.UserData);
                 if (consumed) break;
             }
+            if (consumed) break;
         }
     }
 

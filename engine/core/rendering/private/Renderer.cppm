@@ -2,6 +2,8 @@
 module;
 
 #include "common/Assert.hpp"
+
+#include "EASTL/string.h"
 #include "EASTL/unique_ptr.h"
 
 module Rendering:RendererImpl;
@@ -25,25 +27,39 @@ eastl::unique_ptr<IRenderCore> IRenderCore::Create(RenderingAPI Api)
     return nullptr;
 }
 
-Renderer::Renderer(RenderingAPI Api, Event::GlobalEventBus* InEventHandler, const RenderCreateParams& Params)
+Renderer::Renderer(RenderingAPI Api, Event::GlobalEventBus* InEventHandler, const eastl::vector<eastl::string>& ShaderIncludePaths)
 {
     CRVM_ASSERT(InEventHandler);
 
     EventHandler = InEventHandler;
     RenderCore = IRenderCore::Create(Api);
+
+    RenderCreatedEvent Event{};
+    RenderCreateParams Params{ShaderIncludePaths, Event};
     bool success = RenderCore->Initialize(Params);
     CRVM_ASSERT(success);
 
-    auto tag = EventHandler->Subscribe<OS::WindowFramebufferResizeEvent>(
-        [](const OS::WindowFramebufferResizeEvent& Event, void* UserData)-> bool {
+    EventHandler->Signal(Event);
+
+    auto tag = EventHandler->Subscribe<Windowing::WindowOpenEvent>(
+        [](const Windowing::WindowOpenEvent& Event, void* UserData)-> bool {
+            return static_cast<IRenderCore*>(UserData)->OnWindowOpened(Event);
+        },
+        Event::GlobalEventCategory::First,
+        RenderCore.get()
+        );
+    UnsubEventList.emplace_back(eastl::move(tag));
+
+    tag = EventHandler->Subscribe<Windowing::WindowFramebufferResizeEvent>(
+        [](const Windowing::WindowFramebufferResizeEvent& Event, void* UserData)-> bool {
             return static_cast<IRenderCore*>(UserData)->OnFramebufferResized(Event);
         },
         Event::GlobalEventCategory::First,
         RenderCore.get());
     UnsubEventList.emplace_back(eastl::move(tag));
 
-    tag = EventHandler->Subscribe<OS::WindowCloseEvent>(
-        [](const OS::WindowCloseEvent& Event, void* UserData)-> bool {
+    tag = EventHandler->Subscribe<Windowing::WindowCloseEvent>(
+        [](const Windowing::WindowCloseEvent& Event, void* UserData)-> bool {
             return static_cast<IRenderCore*>(UserData)->OnWindowClosed(Event);
         },
         Event::GlobalEventCategory::First,

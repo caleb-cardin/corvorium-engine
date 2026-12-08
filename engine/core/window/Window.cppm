@@ -2,28 +2,29 @@
 module;
 #include "CorvoriumApi.h"
 #include "common/Assert.hpp"
-#include "event/EventType.hpp"
 
 #include "GLFW/glfw3.h"
-export module OS:Window;
+export module Windowing:Window;
+
 import CommonTypes;
+import InputConsumer;
 import Event;
-import :WindowCallbacks;
 
-namespace Corvorium::Input {
-class InputManager;
-}
+namespace Corvorium::Windowing {
+export using WindowId = Input::WindowId;
 
-namespace Corvorium::OS {
+export class WindowSystem;
 
-export struct WindowFramebufferResizeEvent;
-export struct WindowCloseEvent;
+struct WindowCallbackData {
+    WindowId WindowIndex{WindowId(~0)};
+    WindowSystem* WindowSystem{nullptr};
+    Input::IInputConsumer* InputConsumer{nullptr};
+    Event::GlobalEventBus* EventBus{nullptr};
+};
 
 export class CRVM_API Window {
 public:
-    using Handle_t = HandleType<Window>;
-
-    Window() = delete;
+    Window() = default;
 
     Window(const Window&) = delete;
     Window& operator=(const Window&) = delete;
@@ -37,7 +38,6 @@ public:
 
     [[nodiscard]] bool ShouldClose() const { return glfwWindowShouldClose(pWindow); }
 
-    [[nodiscard]] Handle_t GetHandle() const { return Handle; }
     [[nodiscard]] void* GetWindowRaw() const { return pWindow; }
 
     [[nodiscard]] void GetFramebufferSize(u32& Width, u32& Height) const
@@ -49,27 +49,23 @@ public:
     }
 
 private:
-    friend class WindowManager;
-    Handle_t Handle{};
+    friend class WindowSystem;
     Auto<GLFWwindow*> pWindow{nullptr};
     WindowCallbackData CallbackData{};
 
-    Window(const WindowCallbackData& InCallbackData, u32 Width, u32 Height, const char* Title);
+    struct WindowCreateParams {
+        WindowId Id;
+        WindowSystem* WindowSystem{nullptr};
+        Input::IInputConsumer* InputConsumer{nullptr};
+        Event::GlobalEventBus* EventBus{nullptr};
+        void* RenderCtx{};
+        u32 Width{};
+        u32 Height{};
+        const char* Title{nullptr};
+    };
+
+    void Initialize(const WindowCreateParams& Params);
 
     void SetupWindow(u32 Width, u32 Height, const char* Title);
-};
-
-export using WindowHandle = Window::Handle_t;
-
-struct WindowFramebufferResizeEvent {
-    DECLARE_EVENT_TYPE_TRAITS(Corvorium::OS::WindowFramebufferResizeEvent);
-    WindowHandle Window;
-    u32 Width{};
-    u32 Height{};
-};
-
-struct WindowCloseEvent {
-    DECLARE_EVENT_TYPE_TRAITS(Corvorium::OS::WindowCloseEvent);
-    WindowHandle Window;
 };
 }

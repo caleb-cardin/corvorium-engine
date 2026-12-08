@@ -7,11 +7,11 @@ module;
 #include "EASTL/string.h"
 #include "EASTL/vector.h"
 export module Rendering:Types;
-import OS;
 import RenderingCommon;
 import ResultValue;
 import CommonTypes;
 export import RenderingCommon;
+import RenderEvents;
 
 namespace Corvorium {
 namespace Rendering {
@@ -22,8 +22,9 @@ export enum class RenderingAPI : u8 {
     DX12
 };
 
-export struct RenderCreateParams {
+struct RenderCreateParams {
     eastl::vector<eastl::string> ShaderIncludePaths;
+    RenderCreatedEvent& CreatedEvent;
 };
 
 export enum class RenderResult {

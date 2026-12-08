@@ -24,6 +24,10 @@ using b16 = u16;
 using b32 = u32;
 using b64 = u64;
 
+using c8 = char;
+using c16 = char16_t;
+using c32 = char32_t;
+
 namespace Detail {
 template<typename T>
 concept Boolean = std::is_convertible_v<T, bool>;

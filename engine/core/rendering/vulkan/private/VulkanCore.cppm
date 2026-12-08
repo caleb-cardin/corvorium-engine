@@ -35,6 +35,8 @@ bool VulkanCore::Initialize(const RenderCreateParams& Params)
         return false;
     }
 
+    Params.CreatedEvent.RenderCtx = Instance;
+
     if (!SelectPhysicalDevice())
     {
         Teardown();
@@ -95,44 +97,41 @@ bool VulkanCore::Initialize(const RenderCreateParams& Params)
     return true;
 }
 
-RenderResult VulkanCore::InitializeWindow(OS::Window* Window)
+bool VulkanCore::OnWindowOpened(const Windowing::WindowOpenEvent& Event)
 {
-    if (Swapchains.contains(Window->GetHandle()))
-    {
-        return RenderResult::AlreadyInitialized;
-    }
+    CRVM_ASSERT_MSG(!Swapchains.contains(Event.WindowId), "Attempted to create a window via event for existing swapchain");
 
     VulkanSwapchainCreateParams params{
         .Instance = Instance,
         .Core = this,
-        .Window = Window,
+        .Surface = vk::SurfaceKHR(static_cast<VkSurfaceKHR>(Event.Surface)),
         .GraphicsQueue = QueueManager.GetFamily(QueueRole::Graphics),
         .PresentQueue = QueueManager.GetFamily(QueueRole::Present)
     };
 
     auto scRes = VulkanSwapchain::Create(params);
-    if (!scRes.has_value()) return scRes.error();
-    Swapchains.emplace_back_unsorted(Window->GetHandle(), eastl::move(scRes.value()));
+    CRVM_ASSERT_MSG(scRes.has_value(), "Failed to create swapchain");
+    Swapchains.emplace_back_unsorted(Event.WindowId, eastl::move(scRes.value()));
 
-    return RenderResult::Success;
+    return true;
 }
 
-bool VulkanCore::OnFramebufferResized(const OS::WindowFramebufferResizeEvent& Event)
+bool VulkanCore::OnFramebufferResized(const Windowing::WindowFramebufferResizeEvent& Event)
 {
-    if (auto it = Swapchains.find(Event.Window); it != Swapchains.end())
+    if (auto it = Swapchains.find(Event.WindowId); it != Swapchains.end())
     {
         it->second.OnWindowResized(Event.Width, Event.Height);
     }
     return false;
 }
 
-bool VulkanCore::OnWindowClosed(const OS::WindowCloseEvent& Event)
+bool VulkanCore::OnWindowClosed(const Windowing::WindowCloseEvent& Event)
 {
     const vk::Result res = Device.waitIdle();
     CRVM_ASSERT(res == vk::Result::eSuccess);
-    if (Swapchains.contains(Event.Window))
+    if (Swapchains.contains(Event.WindowId))
     {
-        Swapchains.erase(Event.Window);
+        Swapchains.erase(Event.WindowId);
     }
     return false;
 }
@@ -152,7 +151,7 @@ RenderResult VulkanCore::BeginFrame()
     return RenderResult::Success;
 }
 
-RenderResult VulkanCore::BeginWindow(OS::WindowHandle Window)
+RenderResult VulkanCore::BeginWindow(u16 Window)
 {
     auto it = Swapchains.find(Window);
     CRVM_LOG_RETURN_IF(it == Swapchains.end(),
@@ -186,7 +185,7 @@ RenderResult VulkanCore::BeginWindow(OS::WindowHandle Window)
     return RenderResult::Success;
 }
 
-ResultValue<CommandBuffer> VulkanCore::AllocateCommandBuffer(OS::WindowHandle Window, i32 Priority)
+ResultValue<CommandBuffer> VulkanCore::AllocateCommandBuffer(u16 Window, i32 Priority)
 {
     CRVM_LOG_RETURN_IF(eastl::find(FrameActiveSwapchains.begin(), FrameActiveSwapchains.end(), Window) == FrameActiveSwapchains.end(),
                        ResultError(RenderResult::NotReady),
