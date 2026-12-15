@@ -8,6 +8,7 @@ target_sources(CorvoriumEngine
         ResultValue.cppm
         TypeDefs.cppm
         CommonTypes.cppm
+        Primitives.cppm
 
         PRIVATE FILE_SET common_impl TYPE CXX_MODULES FILES
         private/Logging.cppm

@@ -11,6 +11,7 @@ import :VulkanCore;
 import :VulkanBindlessManager;
 import :VulkanSwapchain;
 import :Types;
+import Primitives;
 
 namespace Corvorium::Rendering::Vulkan {
 
@@ -87,9 +88,42 @@ public:
         CmdBuf.setScissor(0, 1, &scissor);
     }
 
-    void Draw(const u32 Count)
+    void BindIndexBuffer(const BufferHandle IndexBuffer, const IndexBufferType Type) const
+    {
+        auto* bufferMngr = Core->GetBufferManager();
+        const auto res = bufferMngr->FindBuffer(IndexBuffer);
+        CRVM_LOG_RETURN_IF(!res.has_value(), /*void*/;, VulkanLogger, kError, "Failed to bind index buffer: resource not found");
+
+        const vk::Buffer buffer = res.value()->GetBuffer();
+        CmdBuf.bindIndexBuffer(buffer, 0, Util::ToVulkanType(Type));
+    }
+
+    void ResetScissor() const
+    {
+        vk::Rect2D scissor;
+        scissor.offset = vk::Offset2D{0, 0};
+        scissor.extent = Swapchain->GetExtent();
+
+        CmdBuf.setScissor(0, 1, &scissor);
+    }
+
+    void SetScissor(const Rect2D Scissor) const
+    {
+        vk::Rect2D scissor;
+        scissor.offset = vk::Offset2D{Scissor.Offset.X, Scissor.Offset.Y};
+        scissor.extent = vk::Extent2D{Scissor.Size.X, Scissor.Size.Y};
+
+        CmdBuf.setScissor(0, 1, &scissor);
+    }
+
+    void Draw(const u32 Count) const
     {
         CmdBuf.draw(Count, 1, 0, 0);
+    }
+
+    void DrawIndexed(const u32 Count, const u32 First) const
+    {
+        CmdBuf.drawIndexed(Count, 1, First, 0, 0);
     }
 
     void EndRendering() const

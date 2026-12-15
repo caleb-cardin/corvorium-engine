@@ -72,7 +72,7 @@ public:
 
     [[nodiscard]] RenderResult BeginFrame() override;
     [[nodiscard]] RenderResult BeginWindow(u16 Window) override;
-    [[nodiscard]] ResultValue<CommandBuffer> AllocateCommandBuffer(u16 Window, i32 Priority) override;
+    [[nodiscard]] ResultValue<CommandBuffer> AllocateCommandBuffer(Windowing::WindowId Window, i32 Priority) override;
     [[nodiscard]] RenderResult EndFrame() override;
 
     [[nodiscard]] ResultValue<ShaderHandle> ShaderCreate(const eastl::string& Name) override;
@@ -87,7 +87,7 @@ public:
     [[nodiscard]] ResultValue<Shader::TextureAccessor> CreateAccessorData(ImageHandle Image, SamplerPreset Sampler) override;
 
     [[nodiscard]] ResultValue<BufferHandle> BufferCreate(const BufferCreateParams& Params) override;
-    [[nodiscard]] void BufferDestroy(BufferHandle Buffer) override;
+    void BufferDestroy(BufferHandle Buffer) override;
     [[nodiscard]] RenderResult BufferWriteRange(const BufferRange& Range, void* Data, BufferUploadMode Mode) override;
     [[nodiscard]] RenderResult BufferIsReady(BufferHandle Handle) override;
 
@@ -107,6 +107,7 @@ public:
 
     [[nodiscard]] const VulkanConfig& GetConfig() const {return Config;}
     [[nodiscard]] VulkanBindlessManager* GetBindlessManager() const {return BindlessManager.get();}
+    [[nodiscard]] VulkanBufferManager* GetBufferManager() const {return BufferManager.get();}
 
     [[nodiscard]] u32 GetCurrentFrame() const {return CurrentFrame;}
     [[nodiscard]] vk::CommandPool GetFrameCommandPool(u32 Frame) const {return FrameDatas[Frame].CmdPool;}
@@ -147,8 +148,7 @@ private:
 
     [[nodiscard]] bool InitInstance();
     [[nodiscard]] bool SelectPhysicalDevice();
-    [[nodiscard]] void SetBindlessLimits();
-    [[nodiscard]] bool SelectSurfaceFormats(vk::SurfaceKHR Surface);
+    void SetBindlessLimits();
     [[nodiscard]] RenderResult InitDevice(const eastl::vector<vk::DeviceQueueCreateInfo>& QueueCreateInfos);
     [[nodiscard]] bool InitAllocator();
     [[nodiscard]] bool InitPipelineCache();

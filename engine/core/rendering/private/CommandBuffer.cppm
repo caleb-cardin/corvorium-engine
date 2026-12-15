@@ -11,7 +11,6 @@ import :VulkanCommandBuffer;
 
 namespace Corvorium::Rendering {
 struct CommandBufferImpl {
-public:
     explicit CommandBufferImpl(Vulkan::VulkanCommandBuffer&& VkCb)
         : CmdBuf{eastl::move(VkCb)}
     {}
@@ -48,6 +47,26 @@ void CommandBuffer::EndRendering() const
 void CommandBuffer::BindGraphicsPipeline(PipelineHandle Pipeline) const
 {
     CB_CALL(BindGraphicsPipeline, Pipeline);
+}
+
+void CommandBuffer::BindIndexBuffer(BufferHandle IndexBuffer, const IndexBufferType Type) const
+{
+    CB_CALL(BindIndexBuffer, IndexBuffer, Type);
+}
+
+void CommandBuffer::ResetScissor() const
+{
+    CB_CALL(ResetScissor);
+}
+
+void CommandBuffer::SetScissor(Rect2D Scissor) const
+{
+    CB_CALL(SetScissor, Scissor);
+}
+
+void CommandBuffer::DrawIndexed(u32 Count, u32 First) const
+{
+    CB_CALL(DrawIndexedCount, Count, First);
 }
 
 void CommandBuffer::Draw(const u32 Count) const

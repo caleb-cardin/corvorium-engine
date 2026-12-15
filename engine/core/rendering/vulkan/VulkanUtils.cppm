@@ -12,11 +12,13 @@ module;
 #include "vulkan/vulkan_core.h"
 #include "GLFW/glfw3.h"
 module Rendering:VulkanUtils;
-import vulkan;
+import :Types;
+import RenderingCommon;
 import Logging;
 import Debug;
 import Flags;
-import RenderingCommon;
+
+import vulkan;
 
 namespace vk::detail {
 extern DispatchLoaderDynamic defaultDispatchLoaderDynamic;
@@ -305,5 +307,22 @@ const char* ToString(Shader::BindlessResourceType Type)
     }
 
 }
+
+vk::IndexType ToVulkanType(const IndexBufferType InType)
+{
+    switch (InType) {
+    case IndexBufferType::u8:
+        return vk::IndexType::eUint8;
+    case IndexBufferType::u16:
+        return vk::IndexType::eUint16;
+    case IndexBufferType::u32:
+        return vk::IndexType::eUint32;
+    default:
+        CRVM_ASSERT_MSG(false, "Unexpected index buffer type.");
+        return {};
+    }
+
+}
+
 }
 }

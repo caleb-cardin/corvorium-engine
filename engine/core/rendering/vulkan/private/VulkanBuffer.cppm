@@ -165,15 +165,16 @@ VulkanBuffer::~VulkanBuffer()
     if (Allocator) vmaDestroyBuffer(Allocator, Buffer.Native(), Allocation);
 }
 
-void VulkanBuffer::Flush(u64 InSize, u64 Offset) const
+void VulkanBuffer::Flush(u64 InSize, const u64 Offset) const
 {
     if (InSize == 0) InSize = Size;
     const auto res = static_cast<vk::Result>(vmaFlushAllocation(Allocator, Allocation, Offset, InSize));
     CRVM_LOG_IF(res != vk::Result::eSuccess, VulkanLogger, kWarning, "Buffer flush failed");
 }
 
-void VulkanBuffer::Invalidate(u64 InSize, u64 Offset) const
+void VulkanBuffer::Invalidate(u64 InSize, const u64 Offset) const
 {
+    if (InSize == 0) InSize = Size;
     const auto res = static_cast<vk::Result>(vmaInvalidateAllocation(Allocator, Allocation, Offset, InSize));
     CRVM_LOG_IF(res != vk::Result::eSuccess, VulkanLogger, kWarning, "Buffer invalidate failed");
 }

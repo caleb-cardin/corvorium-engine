@@ -12,7 +12,6 @@ import :VulkanCore;
 import :VulkanUtils;
 
 namespace Corvorium::Rendering::Vulkan {
-
 ResultValue<VulkanBufferManager> VulkanBufferManager::Create(VulkanCore* Core)
 {
     CRVM_ASSERT(Core);
@@ -48,27 +47,97 @@ VulkanBufferManager::~VulkanBufferManager()
 
 ResultValue<BufferHandle> VulkanBufferManager::CreateBuffer(const BufferCreateParams& Params)
 {
-    CRVM_LOG_RETURN_IF(Params.Access != BufferType::GPU,
-                       ResultError(RenderResult::InternalError),
-                       VulkanLogger,
-                       kCritical,
-                       "Buffers with access type != GPU are currently unsupported.");
-    auto bufferRes = VulkanBuffer::Create(Core, Params);
-    CRVM_LOG_RETURN_IF(!bufferRes.has_value(), ResultError(bufferRes.error()), VulkanLogger, kError, "Failed create buffer");
+    switch (Params.Access)
+    {
+    case BufferType::GPU:
+    {
+        auto bufferRes = VulkanBuffer::Create(Core, Params);
+        CRVM_LOG_RETURN_IF(!bufferRes.has_value(), ResultError(bufferRes.error()), VulkanLogger, kError, "Failed to create buffer");
 
-    auto [it, success] = Buffers.try_emplace(BufferHandle::New(), eastl::move(bufferRes.value()));
-    CRVM_ASSERT(success);
+        auto [it, success] = Buffers.try_emplace(BufferHandle::New(), eastl::move(bufferRes.value()));
+        CRVM_ASSERT(success);
 
-    return it->first;
+        return it->first;
+    }
+    case BufferType::Dynamic:
+    {
+        DynamicBufferEntry entry{};
+
+        for (auto& buffer : entry.Buffers)
+        {
+            auto bufferRes = VulkanBuffer::Create(Core, Params);
+            CRVM_LOG_RETURN_IF(!bufferRes.has_value(), ResultError(bufferRes.error()), VulkanLogger, kError, "Failed to create buffer");
+            buffer = eastl::move(bufferRes.value());
+        }
+        auto [it, success] = DynamicBuffers.try_emplace(BufferHandle::New(), eastl::move(entry));
+        CRVM_ASSERT(success);
+
+        return it->first;
+    }
+    case BufferType::Readback:
+    {
+        CRVM_LOG(VulkanLogger, kCritical, "Buffers with Readback access type are currently unsupported.");
+        return ResultError(RenderResult::InternalError);
+    }
+    default:
+    {
+        CRVM_LOG(VulkanLogger, kCritical, "Unknown buffer access type");
+        return ResultError(RenderResult::InternalError);
+    }
+    }
 }
 
-void VulkanBufferManager::DestroyBuffer(BufferHandle Buffer, u32 CurrentFrame)
+void VulkanBufferManager::DestroyBuffer(const BufferHandle Buffer, const u32 CurrentFrame)
 {
-    if (!Buffers.contains(Buffer)) return;
+    if (Buffers.contains(Buffer))
+    {
+        const auto it = Buffers.find(Buffer);
+        BuffersToDestroy[CurrentFrame].emplace_back(eastl::move(it->second));
+        Buffers.erase(it);
+    }
+    else if (DynamicBuffers.contains(Buffer))
+    {
+        const auto it = DynamicBuffers.find(Buffer);
+        for (auto& buffer : it->second)
+        {
+            BuffersToDestroy[CurrentFrame].emplace_back(eastl::move(buffer));
+        }
+        DynamicBuffers.erase(it);
+    }
+}
 
-    auto it = Buffers.find(Buffer);
-    BuffersToDestroy[CurrentFrame].emplace_back(eastl::move(it->second));
-    Buffers.erase(it);
+ResultValue<VulkanBuffer*> VulkanBufferManager::FindBuffer(const BufferHandle Buffer)
+{
+    if (!Buffers.contains(Buffer)) return ResultError(RenderResult::ResourceNotFound);
+
+    const auto it = Buffers.find(Buffer);
+    return &it->second;
+}
+
+ResultValue<const VulkanBuffer*> VulkanBufferManager::FindBuffer(const BufferHandle Buffer) const
+{
+    if (!Buffers.contains(Buffer)) return ResultError(RenderResult::ResourceNotFound);
+
+    const auto it = Buffers.find(Buffer);
+    return &it->second;
+}
+
+ResultValue<VulkanBuffer*> VulkanBufferManager::FindDynamicBuffer(const BufferHandle Buffer, const u32 ForFrameIndex)
+{
+    CRVM_ASSERT(ForFrameIndex < kMaxFramesInFlight);
+
+    if (!DynamicBuffers.contains(Buffer)) return ResultError(RenderResult::ResourceNotFound);
+    const auto it = DynamicBuffers.find(Buffer);
+    return &it->second.Buffers[ForFrameIndex];
+}
+
+ResultValue<const VulkanBuffer*> VulkanBufferManager::FindDynamicBuffer(const BufferHandle Buffer, const u32 ForFrameIndex) const
+{
+    CRVM_ASSERT(ForFrameIndex < kMaxFramesInFlight);
+
+    if (!DynamicBuffers.contains(Buffer)) return ResultError(RenderResult::ResourceNotFound);
+    const auto it = DynamicBuffers.find(Buffer);
+    return &it->second.Buffers[ForFrameIndex];
 }
 
 RenderResult VulkanBufferManager::WriteBufferRange(const BufferRange& Range, ByteView Data, BufferUploadMode Mode)
@@ -93,73 +162,87 @@ void VulkanBufferManager::NotifyFrameCompleted(u32 Frame)
 
 RenderResult VulkanBufferManager::WriteBufferRangeImmediate(const BufferRange& Range, ByteView Data)
 {
-    CRVM_ASSERT(Data.size() != 0 && Data.size() <= Range.Size);
-    CRVM_LOG_RETURN_IF(!Buffers.contains(Range.Handle),
+    CRVM_ASSERT(!Data.empty() && Data.size() <= Range.Size);
+    CRVM_LOG_RETURN_IF(!Buffers.contains(Range.Handle) && !DynamicBuffers.contains(Range.Handle),
                        RenderResult::ResourceNotFound,
                        VulkanLogger,
                        kError,
                        "Attempt to write to buffer that does not exist");
 
-    auto bufferRes = VulkanBuffer::CreateStaging(Core, Range.Size);
-    CRVM_LOG_RETURN_IF(!bufferRes.has_value(), bufferRes.error(), VulkanLogger, kError, "Failed create staging buffer");
-    VulkanBuffer stagingBuffer = eastl::move(bufferRes.value());
+    if (Buffers.contains(Range.Handle))
+    {
+        auto bufferRes = VulkanBuffer::CreateStaging(Core, Range.Size);
+        CRVM_LOG_RETURN_IF(!bufferRes.has_value(), bufferRes.error(), VulkanLogger, kError, "Failed create staging buffer");
+        VulkanBuffer stagingBuffer = eastl::move(bufferRes.value());
 
-    const u64 copySize = eastl::min(Range.Size, Data.size());
-    void* staging = stagingBuffer.GetMapped();
-    CRVM_ASSERT(staging);
-    std::memcpy(staging, Data.data(), copySize);
-    stagingBuffer.Flush();
+        const u64 copySize = eastl::min(Range.Size, Data.size());
+        void* staging = stagingBuffer.GetMapped();
+        CRVM_ASSERT(staging);
+        std::memcpy(staging, Data.data(), copySize);
+        stagingBuffer.Flush();
 
-    vk::Device device = Core->GetDevice();
+        vk::Device device = Core->GetDevice();
 
-    vk::CommandBufferAllocateInfo allocInfo{};
-    allocInfo.commandBufferCount = 1;
-    allocInfo.commandPool = TransferCmdPool;
+        vk::CommandBufferAllocateInfo allocInfo{};
+        allocInfo.commandBufferCount = 1;
+        allocInfo.commandPool = TransferCmdPool;
 
-    vk::CommandBuffer cmd;
-    vk::Result res = device.allocateCommandBuffers(&allocInfo, &cmd);
-    CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, RenderResult::InternalError, VulkanLogger, kError, "Failed to allocate command pool");
+        vk::CommandBuffer cmd;
+        vk::Result res = device.allocateCommandBuffers(&allocInfo, &cmd);
+        CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, RenderResult::InternalError, VulkanLogger, kError, "Failed to allocate command pool");
 
-    vk::Buffer dst = Buffers.at(Range.Handle).GetBuffer();
+        vk::Buffer dst = Buffers.at(Range.Handle).GetBuffer();
 
-    vk::FenceCreateInfo fenceInfo{};
-    auto fenceRes = device.createFence(fenceInfo);
-    CRVM_ASSERT(fenceRes.has_value());
-    vk::Fence fence = fenceRes.value;
+        vk::FenceCreateInfo fenceInfo{};
+        auto fenceRes = device.createFence(fenceInfo);
+        CRVM_ASSERT(fenceRes.has_value());
+        vk::Fence fence = fenceRes.value;
 
-    vk::CommandBufferBeginInfo begin{};
-    res = cmd.begin(begin);
-    CRVM_ASSERT(res == vk::Result::eSuccess);
+        vk::CommandBufferBeginInfo begin{};
+        res = cmd.begin(begin);
+        CRVM_ASSERT(res == vk::Result::eSuccess);
 
-    vk::BufferCopy2 region{};
-    region.size = copySize;
-    region.srcOffset = 0;
-    region.dstOffset = Range.Offset;
+        vk::BufferCopy2 region{};
+        region.size = copySize;
+        region.srcOffset = 0;
+        region.dstOffset = Range.Offset;
 
-    vk::CopyBufferInfo2 copy{};
-    copy.srcBuffer = stagingBuffer.GetBuffer();
-    copy.dstBuffer = dst;
-    copy.regionCount = 1;
-    copy.pRegions = &region;
+        vk::CopyBufferInfo2 copy{};
+        copy.srcBuffer = stagingBuffer.GetBuffer();
+        copy.dstBuffer = dst;
+        copy.regionCount = 1;
+        copy.pRegions = &region;
 
-    cmd.copyBuffer2(copy);
+        cmd.copyBuffer2(copy);
 
-    res = cmd.end();
-    CRVM_ASSERT(res == vk::Result::eSuccess);
+        res = cmd.end();
+        CRVM_ASSERT(res == vk::Result::eSuccess);
 
-    VulkanQueue* queue = Core->GetQueue(QueueRole::Transfer);
+        VulkanQueue* queue = Core->GetQueue(QueueRole::Transfer);
 
-    vk::CommandBufferSubmitInfo cmdSubmit{};
-    cmdSubmit.commandBuffer = cmd;
+        vk::CommandBufferSubmitInfo cmdSubmit{};
+        cmdSubmit.commandBuffer = cmd;
 
-    vk::SubmitInfo2 submit{};
-    submit.commandBufferInfoCount = 1;
-    submit.pCommandBufferInfos = &cmdSubmit;
+        vk::SubmitInfo2 submit{};
+        submit.commandBufferInfoCount = 1;
+        submit.pCommandBufferInfos = &cmdSubmit;
 
-    queue->Submit({&submit, 1}, fence);
+        queue->Submit({&submit, 1}, fence);
 
-    device.waitForFences(1, &fence, true, kMaxTimeout);
-    device.destroyFence(fence);
+        res = device.waitForFences(1, &fence, true, kMaxTimeout);
+        CRVM_ASSERT(res == vk::Result::eSuccess);
+
+        device.destroyFence(fence);
+    }
+    else if (DynamicBuffers.contains(Range.Handle))
+    {
+        auto it = DynamicBuffers.find(Range.Handle);
+        VulkanBuffer& buffer = it->second.Buffers[Core->GetCurrentFrame()];
+        void* pMapped = buffer.GetMapped();
+
+        std::memcpy(pMapped + Range.Offset, Data.data(), Range.Size);
+        buffer.Flush(Range.Size, Range.Offset);
+    }
 
     return RenderResult::Success;
 }

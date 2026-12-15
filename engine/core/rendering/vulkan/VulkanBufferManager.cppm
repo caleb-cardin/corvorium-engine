@@ -22,21 +22,32 @@ public:
     VulkanBufferManager(const VulkanBufferManager&) = delete;
     VulkanBufferManager& operator=(const VulkanBufferManager&) = delete;
 
-    VulkanBufferManager(VulkanBufferManager&&) = default;
-    VulkanBufferManager& operator=(VulkanBufferManager&&) = default;
+    VulkanBufferManager(VulkanBufferManager&&) noexcept = default;
+    VulkanBufferManager& operator=(VulkanBufferManager&&) noexcept = default;
 
-    ResultValue<BufferHandle> CreateBuffer(const BufferCreateParams& Params);
+    [[nodiscard]] ResultValue<BufferHandle> CreateBuffer(const BufferCreateParams& Params);
     void DestroyBuffer(BufferHandle Buffer, u32 CurrentFrame);
 
-    RenderResult WriteBufferRange(const BufferRange& Range, ByteView Data, BufferUploadMode Mode);
+    [[nodiscard]] ResultValue<VulkanBuffer*> FindBuffer(BufferHandle Buffer);
+    [[nodiscard]] ResultValue<const VulkanBuffer*> FindBuffer(BufferHandle Buffer) const;
+
+    [[nodiscard]] ResultValue<VulkanBuffer*> FindDynamicBuffer(BufferHandle Buffer, u32 ForFrameIndex);
+    [[nodiscard]] ResultValue<const VulkanBuffer*> FindDynamicBuffer(BufferHandle Buffer, u32 ForFrameIndex) const;
+
+    [[nodiscard]] RenderResult WriteBufferRange(const BufferRange& Range, ByteView Data, BufferUploadMode Mode);
 
     void NotifyFrameCompleted(u32 Frame);
 private:
+    struct DynamicBufferEntry {
+        eastl::array<VulkanBuffer, kMaxFramesInFlight> Buffers{};
+    };
 
     Auto<VulkanCore*> Core{nullptr};
     vk::CommandPool TransferCmdPool{nullptr};
 
     eastl::hash_map<BufferHandle, VulkanBuffer, HandleHash> Buffers{};
+    eastl::hash_map<BufferHandle, DynamicBufferEntry, HandleHash> DynamicBuffers{};
+
     eastl::array<eastl::vector<VulkanBuffer>, kMaxFramesInFlight> BuffersToDestroy{};
 
     RenderResult WriteBufferRangeImmediate(const BufferRange& Range, ByteView Data);

@@ -124,6 +124,12 @@ export enum class BufferUploadMode : u8 {
 
 export using DeviceAddress = u64;
 
+export enum class IndexBufferType : u8 {
+    u8,
+    u16,
+    u32
+};
+
 export struct CRVM_API BufferCreateParams {
     BufferUsage Usage{};
     BufferType Access{};

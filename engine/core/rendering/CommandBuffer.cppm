@@ -4,7 +4,7 @@ module;
 #include "EASTL/unique_ptr.h"
 export module Rendering:CommandBuffer;
 import :Types;
-
+import Primitives;
 
 namespace Corvorium::Rendering {
 namespace Vulkan {
@@ -24,8 +24,16 @@ public:
 
     [[nodiscard]] bool Begin() const;
     void BeginRendering() const;
+
     void BindGraphicsPipeline(PipelineHandle Pipeline) const;
-    void Draw(const u32 Count) const;
+    void BindIndexBuffer(BufferHandle IndexBuffer, IndexBufferType Type = IndexBufferType::u32) const;
+
+    void ResetScissor() const;
+    void SetScissor(Rect2D Scissor) const;
+
+    void DrawIndexed(u32 Count, u32 First) const;
+    void Draw(u32 Count) const;
+
     void EndRendering() const;
     [[nodiscard]] bool End() const;
 

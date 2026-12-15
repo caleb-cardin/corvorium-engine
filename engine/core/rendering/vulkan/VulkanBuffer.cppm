@@ -33,8 +33,8 @@ public:
     [[nodiscard]] void* GetMapped() const {return MappedMemory;}
     [[nodiscard]] vk::DeviceAddress GetDeviceAddress() const {return DeviceAddress;}
 
-    void Flush(u64 Size = 0, u64 Offset = 0) const;
-    void Invalidate(u64 Size = 0, u64 Offset = 0) const;
+    void Flush(u64 InSize = 0, u64 Offset = 0) const;
+    void Invalidate(u64 InSize = 0, u64 Offset = 0) const;
 
 private:
     Auto<vk::Buffer> Buffer{nullptr};

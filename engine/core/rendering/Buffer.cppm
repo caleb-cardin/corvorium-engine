@@ -34,8 +34,8 @@ public:
     void Read(ByteView Data) requires ReadAllowed;
     void ReadRange(BufferRange Range, ByteView Data) requires ReadAllowed;
 
-    BufferRange GetRange(u64 Offset, u64 Size) const;
-    u64 GetSizeBytes() const { return SizeBytes; };
+    [[nodiscard]] BufferRange GetRange(u64 Offset, u64 Size) const;
+    [[nodiscard]] u64 GetSizeBytes() const { return SizeBytes; };
 
     Shader::GPUPtr<void> Ptr(u64 Offset = 0);
 
@@ -44,7 +44,7 @@ private:
     BufferHandle Handle{};
     u64 SizeBytes{0};
 
-    Buffer(IRenderCore* Core, BufferHandle Buffer);
+    Buffer(IRenderCore* InCore, BufferHandle Buffer);
 };
 
 

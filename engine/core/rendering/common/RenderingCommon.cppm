@@ -3,7 +3,6 @@ module;
 #include "CorvoriumApi.h"
 #include "common/FlagTypeMacro.hpp"
 
-#include "EASTL/optional.h"
 #include "EASTL/string.h"
 export module RenderingCommon;
 import CommonTypes;

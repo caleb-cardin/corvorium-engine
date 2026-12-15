@@ -4,8 +4,6 @@ module;
 
 #include "EASTL/unique_ptr.h"
 #include "EASTL/string.h"
-#include "EASTL/span.h"
-#include "EASTL/vector.h"
 export module Rendering:RenderCore;
 import WindowEvents;
 import RenderingCommon;
@@ -27,7 +25,7 @@ public:
     // Rendering
     [[nodiscard]] virtual RenderResult BeginFrame() = 0;
     [[nodiscard]] virtual RenderResult BeginWindow(u16 Window) = 0;
-    [[nodiscard]] virtual ResultValue<CommandBuffer> AllocateCommandBuffer(u16 Window, i32 Priority) = 0;
+    [[nodiscard]] virtual ResultValue<CommandBuffer> AllocateCommandBuffer(Windowing::WindowId Window, i32 Priority) = 0;
     [[nodiscard]] virtual RenderResult EndFrame() = 0;
 
     // Shaders
@@ -46,7 +44,7 @@ public:
 
     // Buffers
     [[nodiscard]] virtual ResultValue<BufferHandle> BufferCreate(const BufferCreateParams& Params) = 0;
-    [[nodiscard]] virtual void BufferDestroy(BufferHandle Buffer) = 0;
+    virtual void BufferDestroy(BufferHandle Buffer) = 0;
 
     [[nodiscard]] virtual RenderResult BufferWriteRange(const BufferRange& Range, void* Data, BufferUploadMode Mode) = 0;
     [[nodiscard]] virtual RenderResult BufferIsReady(BufferHandle Handle) = 0;

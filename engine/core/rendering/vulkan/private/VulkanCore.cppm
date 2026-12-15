@@ -185,7 +185,7 @@ RenderResult VulkanCore::BeginWindow(u16 Window)
     return RenderResult::Success;
 }
 
-ResultValue<CommandBuffer> VulkanCore::AllocateCommandBuffer(u16 Window, i32 Priority)
+ResultValue<CommandBuffer> VulkanCore::AllocateCommandBuffer(const Windowing::WindowId Window, const i32 Priority)
 {
     CRVM_LOG_RETURN_IF(eastl::find(FrameActiveSwapchains.begin(), FrameActiveSwapchains.end(), Window) == FrameActiveSwapchains.end(),
                        ResultError(RenderResult::NotReady),
@@ -428,7 +428,8 @@ RenderResult VulkanCore::ImageFillFromMemorySync(ImageHandle Image, ByteView Dat
     res = transferQueue->Submit({&submitInfo, 1}, fence);
     CRVM_ASSERT(res == vk::Result::eSuccess);
 
-    Device.waitForFences(1, &fence, true, kMaxTimeout);
+    res = Device.waitForFences(1, &fence, true, kMaxTimeout);
+    CRVM_ASSERT(res == vk::Result::eSuccess);
 
     Device.destroyFence(fence);
     Device.destroyCommandPool(pool);
@@ -450,7 +451,10 @@ ResultValue<BufferHandle> VulkanCore::BufferCreate(const BufferCreateParams& Par
     return BufferManager->CreateBuffer(Params);
 }
 
-void VulkanCore::BufferDestroy(BufferHandle Buffer) { CRVM_ASSERT_MSG(false, "BufferDestroy not implemented"); }
+void VulkanCore::BufferDestroy(const BufferHandle Buffer)
+{
+    BufferManager->DestroyBuffer(Buffer, CurrentFrame);
+}
 
 RenderResult VulkanCore::BufferWriteRange(const BufferRange& Range, void* Data, BufferUploadMode Mode) { return RenderResult::InternalError; }
 
