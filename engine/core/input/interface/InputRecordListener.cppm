@@ -10,9 +10,8 @@ export class CRVM_API IInputRecordListener {
 public:
     virtual ~IInputRecordListener() = default;
 
-    virtual void Deliver(eastl::span<const InputRecord> Events) = 0;
-    virtual DeviceFlags Commit() = 0;
-    virtual void Block(DeviceFlags BlockedDeviceClaims) = 0;
+    virtual void Deliver(eastl::span<const InputRecord> Records) = 0;
+    virtual DeviceFlags GetClaimedDevices() = 0;
 };
 
 }

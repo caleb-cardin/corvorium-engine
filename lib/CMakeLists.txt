@@ -26,16 +26,34 @@ add_subdirectory(vma)
 
 set(CMAKE_MESSAGE_LOG_LEVEL _saved_message_log_level)
 
+add_library(imgui STATIC)
+target_sources(imgui
+        PUBLIC
+        ./imgui/imgui.cpp
+        ./imgui/imgui_demo.cpp
+        ./imgui/imgui_draw.cpp
+        ./imgui/imgui_tables.cpp
+        ./imgui/imgui_widgets.cpp)
+target_compile_definitions(imgui PUBLIC
+        ImTextureID_Invalid=0xFFFFFFFFFFFFFFFFull;
+)
+
+target_include_directories(imgui PUBLIC ./imgui)
+
+
+
 # TEST
 add_library(ImGuiTestLib)
 
 target_sources(ImGuiTestLib
     PUBLIC
         ./imgui/backends/imgui_impl_vulkan.h
+        ./imgui/backends/imgui_impl_glfw.h
     PRIVATE
         ./imgui/backends/imgui_impl_vulkan.cpp
+        ./imgui/backends/imgui_impl_glfw.cpp
 )
 find_package(Vulkan)
-target_link_libraries(ImGuiTestLib PUBLIC Vulkan::Vulkan imgui)
+target_link_libraries(ImGuiTestLib PUBLIC Vulkan::Vulkan glfw imgui)
 target_include_directories(ImGuiTestLib PUBLIC ./imgui)
 

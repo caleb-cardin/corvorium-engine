@@ -42,7 +42,7 @@ public:
 
 private:
     static eastl::atomic<u64> NextHandle;
-    u64 Handle{};
+    u64 Handle{kInvalidHandle};
 
     explicit HandleType(const Handle_t NewHandle)
         : Handle{NewHandle}

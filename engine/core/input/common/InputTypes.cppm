@@ -234,8 +234,8 @@ export using InputRecordVariant = eastl::variant<
 >;
 
 export struct CRVM_API InputRecord {
-    ProducerId Source;
-    InputRecordVariant Record;
+    ProducerId Source{};
+    InputRecordVariant Record{};
 };
 }
 }

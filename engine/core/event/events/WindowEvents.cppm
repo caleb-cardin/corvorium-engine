@@ -16,7 +16,7 @@ export struct WindowOpenEvent {
 };
 
 export struct WindowFramebufferResizeEvent {
-    DECLARE_EVENT_TYPE_TRAITS(Corvorium::Windowing::WindowFramebufferResizeEvent);
+    DECLARE_EVENT_TYPE_TRAITS(Corvorium::Windowing::WindowResizeEvent);
     WindowId WindowId;
     u32 Width{};
     u32 Height{};
@@ -31,6 +31,12 @@ export struct WindowFocusEvent {
     DECLARE_EVENT_TYPE_TRAITS(Corvorium::Windowing::WindowFocusEvent);
     WindowId WindowId;
     bool IsFocused;
+};
+
+export struct WindowCursorEnterEvent {
+    DECLARE_EVENT_TYPE_TRAITS(Corvorium::Windowing::WindowCursorEnterEvent);
+    WindowId WindowId;
+    bool Entered;
 };
 }
 

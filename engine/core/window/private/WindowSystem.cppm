@@ -12,6 +12,7 @@ module Windowing:SystemImpl;
 import :System;
 import :Log;
 import InputEvents;
+import RenderEvents;
 
 namespace Corvorium::Windowing {
 void WindowSystem::Initialize(Input::IInputConsumer* InInputConsumer, Event::GlobalEventBus* EventHandler)
@@ -60,6 +61,42 @@ void WindowSystem::PollEvents()
     }
 }
 
+Size2Du WindowSystem::GetWindowSize(const WindowId Window) const
+{
+    CRVM_ASSERT(Window >= 0 && Window < kMaxWindows);
+    CRVM_LOG_RETURN_IF(!WindowArray[Window].has_value(), {}, WindowLogger, kError, "Window not found");
+
+    GLFWwindow* window = WindowArray[Window].value().pWindow;
+
+    int w, h;
+    glfwGetWindowSize(window, &w, &h);
+    return {static_cast<Size2Du::Type>(w), static_cast<Size2Du::Type>(h)};
+}
+
+Size2Du WindowSystem::GetWindowFrameSize(const WindowId Window) const
+{
+    CRVM_ASSERT(Window < kMaxWindows);
+    CRVM_LOG_RETURN_IF(!WindowArray[Window].has_value(), {}, WindowLogger, kError, "Window not found");
+
+    GLFWwindow* window = WindowArray[Window].value().pWindow;
+
+    int w, h;
+    glfwGetFramebufferSize(window, &w, &h);
+    return {static_cast<Size2Du::Type>(w), static_cast<Size2Du::Type>(h)};
+}
+
+Size2Df WindowSystem::GetWindowContentScale(const WindowId Window) const
+{
+    CRVM_ASSERT(Window < kMaxWindows);
+    CRVM_LOG_RETURN_IF(!WindowArray[Window].has_value(), {}, WindowLogger, kError, "Window not found");
+
+    GLFWwindow* window = WindowArray[Window].value().pWindow;
+
+    Size2Df size{};
+    glfwGetWindowContentScale(window, &size.X, &size.Y);
+    return size;
+}
+
 eastl::optional<WindowId> WindowSystem::NewWindow(const u32 Width, const u32 Height, const char* Title)
 {
     for (WindowId i = 0; auto& opt : WindowArray)
@@ -80,6 +117,7 @@ eastl::optional<WindowId> WindowSystem::NewWindow(const u32 Width, const u32 Hei
         }
         ++i;
     }
+    CRVM_LOG(WindowLogger, kError, "Failed to create window: maximum window count reached");
     return {};
 }
 

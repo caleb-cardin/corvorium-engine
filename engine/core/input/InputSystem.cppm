@@ -1,6 +1,9 @@
 // Copyright © 2026 Caleb Cardin. All rights reserved.
 module;
 #include "CorvoriumApi.h"
+#include "EASTL/vector.h"
+#include "EASTL/variant.h"
+
 export module Input:System;
 import :PhysicalState;
 import InputConsumer;
@@ -9,10 +12,16 @@ import InputRecordListener;
 import Event;
 namespace Corvorium::Input {
 
-export class CRVM_API InputSystem : public IInputConsumer {
+export class CRVM_API InputSystem final : public IInputConsumer {
 public:
-    InputSystem() = default;
-    ~InputSystem() override = default;
+    InputSystem();
+    ~InputSystem() override;
+
+    InputSystem(const InputSystem&) = delete;
+    InputSystem& operator=(const InputSystem&) = delete;
+
+    InputSystem(InputSystem&&) noexcept;
+    InputSystem& operator=(InputSystem&&) noexcept;
 
     void Initialize(Event::GlobalEventBus* EventBus);
 
@@ -54,12 +63,13 @@ private:
     eastl::vector<InputRecord> Pending{};
     eastl::vector<InputRecord> Published{};
     eastl::vector<InputRecord> Filtered{};
+
     PhysicalState PhysicalState{};
 
     enum class GuardState : u8 {
         Ready,
         Delivered
-    } Guard;
+    } Guard{GuardState::Ready};
     IInputRecordListener* GuardListener{nullptr};
     DeviceFlags FrameInputClaims{};
 

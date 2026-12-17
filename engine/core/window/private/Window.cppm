@@ -1,10 +1,6 @@
 // Copyright © 2026 Caleb Cardin. All rights reserved.
 module;
 
-#include "common/Assert.hpp"
-
-#include "EASTL/utility.h"
-
 #include "vulkan/vulkan.h"
 #include "GLFW/glfw3.h"
 module Windowing:WindowImpl;
@@ -19,6 +15,7 @@ void FramebufferResizeCallback(GLFWwindow* WindowRaw, i32 Width, const i32 Heigh
 void WindowCloseCallback(GLFWwindow* WindowRaw);
 void WindowFocusCallback(GLFWwindow* WindowRaw, i32 Focused);
 void KeyCallback(GLFWwindow* WindowRaw, const i32 Key, const i32 Scancode, const i32 Action, const i32 Mods);
+void TextCallback(GLFWwindow* WindowRaw, const u32 Unicode);
 void MouseButtonCallback(GLFWwindow* WindowRaw, const i32 Button, const i32 Action, const i32 Mods);
 void MouseScrollCallback(GLFWwindow* WindowRaw, const f64 DeltaX, const f64 DeltaY);
 void MousePositionCallback(GLFWwindow* WindowRaw, const f64 Xpos, const f64 Ypos);
@@ -37,7 +34,7 @@ void Window::Initialize(const WindowCreateParams& Params)
     if (Params.RenderCtx)
     {
         VkSurfaceKHR surface;
-        glfwCreateWindowSurface(VkInstance(Params.RenderCtx), pWindow, nullptr, &surface);
+        glfwCreateWindowSurface(static_cast<VkInstance>(Params.RenderCtx), pWindow, nullptr, &surface);
         CallbackData.EventBus->Signal(Windowing::WindowOpenEvent{.WindowId = CallbackData.WindowIndex, .Surface = surface});
     }
     else
@@ -50,6 +47,7 @@ void Window::Initialize(const WindowCreateParams& Params)
     glfwSetWindowCloseCallback(pWindow, Internal::WindowCloseCallback);
     glfwSetWindowFocusCallback(pWindow, Internal::WindowFocusCallback);
     glfwSetKeyCallback(pWindow, Internal::KeyCallback);
+    glfwSetCharCallback(pWindow, Internal::TextCallback);
     glfwSetMouseButtonCallback(pWindow, Internal::MouseButtonCallback);
     glfwSetScrollCallback(pWindow, Internal::MouseScrollCallback);
     glfwSetCursorPosCallback(pWindow, Internal::MousePositionCallback);

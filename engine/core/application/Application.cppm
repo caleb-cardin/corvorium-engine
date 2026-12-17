@@ -17,6 +17,7 @@ import Windowing;
 import Input;
 import Rendering;
 import VFS;
+import UI;
 
 import std;
 
@@ -41,6 +42,8 @@ private:
     eastl::unique_ptr<Windowing::WindowSystem> WindowSystem{nullptr};
     eastl::unique_ptr<VFS::VirtualFileSystem> FileSystem{nullptr};
     eastl::unique_ptr<Rendering::Renderer> Renderer{nullptr};
+
+    eastl::unique_ptr<UI::UISystem> UISystem{nullptr};
 
     bool Initialized{false};
 
@@ -73,7 +76,7 @@ Application::Application(eastl::string&& AppName)
     CRVM_ASSERT(resolved.has_value());
     shaderPaths.emplace_back(eastl::move(resolved.value()));
 
-    resolved = FileSystem->ResolveVirtualPath("shaders://include/shaders");
+    resolved = FileSystem->ResolveVirtualPath("shaders://include/");
     CRVM_ASSERT(resolved.has_value());
     shaderPaths.emplace_back(eastl::move(resolved.value()));
 
@@ -85,6 +88,9 @@ Application::Application(eastl::string&& AppName)
         return;
     }
     MainWindow = optWindow.value();
+
+    UISystem = eastl::make_unique<UI::UISystem>(EventBus.get(), WindowSystem.get(), Renderer.get());
+    UISystem->InitializeWindow(MainWindow);
 
     Initialized = true;
 }
@@ -98,6 +104,8 @@ bool Application::IsInitialized() const
 
 void Application::Run()
 {
+    using ClockT = std::chrono::steady_clock;
+    auto lastTime = ClockT::now();
     Rendering::IRenderCore* renderCore = Renderer->GetCore();
 
     auto shaderPathRes = FileSystem->ResolveVirtualPath("shaders://Test.slang");;
@@ -118,22 +126,34 @@ void Application::Run()
 
     while (!WindowSystem->IsWindowClosed(MainWindow))
     {
+        auto currentTime = ClockT::now();
+        std::chrono::duration<f32> elapsed = currentTime - lastTime;
+        lastTime = currentTime;
+
         WindowSystem->PollEvents();
         InputSystem->Update();
+
+
 
         if (renderCore->BeginFrame() == Rendering::RenderResult::Success)
         {
             if (WindowSystem->IsWindowClosed(MainWindow))
             {
-                renderCore->EndFrame();
+                auto res = renderCore->EndFrame();
                 break;
             }
 
             if (renderCore->BeginWindow(MainWindow) != Rendering::RenderResult::Success)
             {
-                renderCore->EndFrame();
+                auto res = renderCore->EndFrame();
                 continue;
             }
+
+            InputSystem->Deliver(UISystem.get());
+            UISystem->NewFrame(elapsed.count());
+            InputSystem->Commit(UISystem.get());
+
+            UISystem->Draw();
 
             auto cbRes = renderCore->AllocateCommandBuffer(MainWindow, 0.f);
             if (!cbRes.has_value()) return;
@@ -141,14 +161,16 @@ void Application::Run()
 
             if (cb.Begin())
             {
-                cb.BeginRendering();
+                cb.BeginRendering(Rendering::RenderBeginOp::Clear);
                 cb.BindGraphicsPipeline(testPipeline);
                 cb.Draw(3);
                 cb.EndRendering();
-                cb.End();
+                auto res = cb.End();
             }
 
-            renderCore->EndFrame();
+            UISystem->Render();
+
+            auto res = renderCore->EndFrame();
         }
     }
 

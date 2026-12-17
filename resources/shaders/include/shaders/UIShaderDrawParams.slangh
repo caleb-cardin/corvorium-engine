@@ -1,0 +1,24 @@
+// Copyright © 2026 Caleb Cardin. All rights reserved.
+#ifndef UI_SHADER_DRAW_PARAMS_H
+#define UI_SHADER_DRAW_PARAMS_H
+
+#include "shaders/SharedDef.h"
+
+SHADER_NAMESPACE_OPEN
+
+struct UIVertex {
+    float2 Position;
+    float2 UV;
+    uint Color;
+};
+
+struct UIShaderDrawParams {
+    float2 uScale;
+    float2 uTranslate;
+    GPUPtr<UIVertex> VertexBuffer;
+    TextureAccessor Tex;
+};
+
+SHADER_NAMESPACE_CLOSE
+
+#endif

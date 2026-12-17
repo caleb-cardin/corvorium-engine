@@ -1,0 +1,20 @@
+target_link_libraries(CorvoriumEngine
+        PRIVATE
+        imgui
+)
+
+
+target_sources(CorvoriumEngine
+        PUBLIC FILE_SET ui_interface TYPE CXX_MODULES FILES
+        UI.cppm
+        UISystem.cppm
+        WindowUI.cppm
+        interface/Panel.cppm
+
+        backend/WindowBackend.cppm
+        backend/RenderBackend.cppm
+
+        PRIVATE FILE_SET ui_impl TYPE CXX_MODULES FILES
+        private/UISystem.cppm
+        private/WindowUI.cppm
+)

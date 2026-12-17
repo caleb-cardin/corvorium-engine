@@ -5,7 +5,3 @@ export module Input;
 export import :Types;
 export import :System;
 
-namespace Corvorium::Input {
-
-}
-

@@ -13,6 +13,7 @@ import :Window;
 import Event;
 import InputConsumer;
 import RenderEvents;
+import Primitives;
 
 namespace Corvorium::Windowing {
 
@@ -33,10 +34,14 @@ public:
 
     void PollEvents();
 
-    bool IsWindowClosed(const WindowId Index) { return !WindowArray[Index].has_value(); }
+    [[nodiscard]] bool IsWindowClosed(const WindowId Window) { return !WindowArray[Window].has_value(); }
 
-    eastl::optional<WindowId> NewWindow(u32 Width, u32 Height, const char* Title);
-    void RemoveWindow(WindowId Index);
+    [[nodiscard]] Size2Du GetWindowSize(const WindowId Window) const;
+    [[nodiscard]] Size2Du GetWindowFrameSize(const WindowId Window) const;
+    [[nodiscard]] Size2Df GetWindowContentScale(const WindowId Window) const;
+
+    [[nodiscard]] eastl::optional<WindowId> NewWindow(u32 Width, u32 Height, const char* Title);
+    void RemoveWindow(WindowId Window);
 
 private:
     friend class Window;
