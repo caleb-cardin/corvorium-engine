@@ -2,6 +2,7 @@
 module;
 
 #include "EASTL/unique_ptr.h"
+#include "shaders/SharedDef.h"
 export module Rendering:CommandBuffer;
 import :Types;
 import Primitives;
@@ -23,10 +24,12 @@ public:
     ~CommandBuffer();
 
     [[nodiscard]] bool Begin() const;
-    void BeginRendering() const;
+    void BeginRendering(RenderBeginOp BeginOp) const;
 
     void BindGraphicsPipeline(PipelineHandle Pipeline) const;
     void BindIndexBuffer(BufferHandle IndexBuffer, IndexBufferType Type = IndexBufferType::u32) const;
+
+    void PushDrawData(Shader::GPUPtr<void> Ptr) const;
 
     void ResetScissor() const;
     void SetScissor(Rect2D Scissor) const;

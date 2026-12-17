@@ -104,7 +104,7 @@ public:
     [[nodiscard]] RenderResult CreateOrRecreateSwapchain();
     void OnWindowResized(u32 Width, u32 Height);
 
-    [[nodiscard]] vk::Result AcquireImage(const u32 Frame);
+    [[nodiscard]] vk::Result AcquireImage(u32 Frame);
 
     [[nodiscard]] vk::Result AllocateCommandBuffer(u32 Frame, i32 Priority, vk::CommandBuffer& OutCmdBuf);
 
@@ -113,8 +113,9 @@ public:
     void HandlePresentResult(vk::Result Result);
 
     void FillRenderingInfo(vk::RenderingAttachmentInfo& ColorAttachment,
-                                         vk::RenderingAttachmentInfo& DepthAttachment,
-                                         vk::RenderingInfo& RenderInfo) const;
+                           vk::RenderingAttachmentInfo& DepthAttachment,
+                           vk::RenderingInfo& RenderInfo,
+                           RenderBeginOp BeginOp) const;
 
 private:
     Auto<VulkanCore*> Core{nullptr};
@@ -142,10 +143,11 @@ private:
     VulkanSwapchain() = default;
 
     bool CreateSyncPrimitives();
-    bool RecreateFrameCompleteSema(u32 NewCount);
+    void RecreateFrameCompleteSema(u32 NewCount);
     void ReleaseCommandResources();
     bool SelectSurfaceFormats();
     [[nodiscard]] vk::Result InitializeCommandList(u32 Frame);
+    void FreeCommandBuffers(u32 Frame);
 
     vk::Result AllocateCommandBuffer_Internal(const u32 Frame, const i32 Priority, vk::CommandBuffer& OutCmdBuf);
 };

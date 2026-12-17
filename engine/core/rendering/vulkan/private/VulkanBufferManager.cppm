@@ -54,7 +54,17 @@ ResultValue<BufferHandle> VulkanBufferManager::CreateBuffer(const BufferCreatePa
         auto bufferRes = VulkanBuffer::Create(Core, Params);
         CRVM_LOG_RETURN_IF(!bufferRes.has_value(), ResultError(bufferRes.error()), VulkanLogger, kError, "Failed to create buffer");
 
-        auto [it, success] = Buffers.try_emplace(BufferHandle::New(), eastl::move(bufferRes.value()));
+        auto [it, success] = GPUBuffers.try_emplace(BufferHandle::New(), eastl::move(bufferRes.value()));
+        CRVM_ASSERT(success);
+
+        return it->first;
+    }
+    case BufferType::HostVisible:
+    {
+        auto bufferRes = VulkanBuffer::Create(Core, Params);
+        CRVM_LOG_RETURN_IF(!bufferRes.has_value(), ResultError(bufferRes.error()), VulkanLogger, kError, "Failed to create buffer");
+
+        auto [it, success] = HostVisBuffers.try_emplace(BufferHandle::New(), eastl::move(bufferRes.value()));
         CRVM_ASSERT(success);
 
         return it->first;
@@ -89,16 +99,22 @@ ResultValue<BufferHandle> VulkanBufferManager::CreateBuffer(const BufferCreatePa
 
 void VulkanBufferManager::DestroyBuffer(const BufferHandle Buffer, const u32 CurrentFrame)
 {
-    if (Buffers.contains(Buffer))
+    if (GPUBuffers.contains(Buffer))
     {
-        const auto it = Buffers.find(Buffer);
+        const auto it = GPUBuffers.find(Buffer);
         BuffersToDestroy[CurrentFrame].emplace_back(eastl::move(it->second));
-        Buffers.erase(it);
+        GPUBuffers.erase(it);
+    }
+    else if (HostVisBuffers.contains(Buffer))
+    {
+        const auto it = HostVisBuffers.find(Buffer);
+        BuffersToDestroy[CurrentFrame].emplace_back(eastl::move(it->second));
+        HostVisBuffers.erase(it);
     }
     else if (DynamicBuffers.contains(Buffer))
     {
         const auto it = DynamicBuffers.find(Buffer);
-        for (auto& buffer : it->second)
+        for (auto& buffer : it->second.Buffers)
         {
             BuffersToDestroy[CurrentFrame].emplace_back(eastl::move(buffer));
         }
@@ -106,41 +122,49 @@ void VulkanBufferManager::DestroyBuffer(const BufferHandle Buffer, const u32 Cur
     }
 }
 
-ResultValue<VulkanBuffer*> VulkanBufferManager::FindBuffer(const BufferHandle Buffer)
+ResultValue<VulkanBuffer*> VulkanBufferManager::FindBuffer(const BufferHandle Buffer, const u32 ForFrameIndex)
 {
-    if (!Buffers.contains(Buffer)) return ResultError(RenderResult::ResourceNotFound);
+    if (GPUBuffers.contains(Buffer))
+    {
+        const auto it = GPUBuffers.find(Buffer);
+        return &it->second;
+    }
+    if (HostVisBuffers.contains(Buffer))
+    {
+        const auto it = HostVisBuffers.find(Buffer);
+        return &it->second;
+    }
+    if (DynamicBuffers.contains(Buffer))
+    {
+        const auto it = DynamicBuffers.find(Buffer);
+        return &it->second.Buffers[ForFrameIndex];
+    }
 
-    const auto it = Buffers.find(Buffer);
-    return &it->second;
+    return ResultError(RenderResult::ResourceNotFound);
 }
 
-ResultValue<const VulkanBuffer*> VulkanBufferManager::FindBuffer(const BufferHandle Buffer) const
+ResultValue<const VulkanBuffer*> VulkanBufferManager::FindBuffer(const BufferHandle Buffer, const u32 ForFrameIndex) const
 {
-    if (!Buffers.contains(Buffer)) return ResultError(RenderResult::ResourceNotFound);
+    if (GPUBuffers.contains(Buffer))
+    {
+        const auto it = GPUBuffers.find(Buffer);
+        return &it->second;
+    }
+    if (HostVisBuffers.contains(Buffer))
+    {
+        const auto it = HostVisBuffers.find(Buffer);
+        return &it->second;
+    }
+    if (DynamicBuffers.contains(Buffer))
+    {
+        const auto it = DynamicBuffers.find(Buffer);
+        return &it->second.Buffers[ForFrameIndex];
+    }
 
-    const auto it = Buffers.find(Buffer);
-    return &it->second;
+    return ResultError(RenderResult::ResourceNotFound);
 }
 
-ResultValue<VulkanBuffer*> VulkanBufferManager::FindDynamicBuffer(const BufferHandle Buffer, const u32 ForFrameIndex)
-{
-    CRVM_ASSERT(ForFrameIndex < kMaxFramesInFlight);
-
-    if (!DynamicBuffers.contains(Buffer)) return ResultError(RenderResult::ResourceNotFound);
-    const auto it = DynamicBuffers.find(Buffer);
-    return &it->second.Buffers[ForFrameIndex];
-}
-
-ResultValue<const VulkanBuffer*> VulkanBufferManager::FindDynamicBuffer(const BufferHandle Buffer, const u32 ForFrameIndex) const
-{
-    CRVM_ASSERT(ForFrameIndex < kMaxFramesInFlight);
-
-    if (!DynamicBuffers.contains(Buffer)) return ResultError(RenderResult::ResourceNotFound);
-    const auto it = DynamicBuffers.find(Buffer);
-    return &it->second.Buffers[ForFrameIndex];
-}
-
-RenderResult VulkanBufferManager::WriteBufferRange(const BufferRange& Range, ByteView Data, BufferUploadMode Mode)
+RenderResult VulkanBufferManager::WriteBufferRange(const BufferRange& Range, const ByteView Data, const BufferUploadMode Mode)
 {
     switch (Mode)
     {
@@ -155,7 +179,33 @@ RenderResult VulkanBufferManager::WriteBufferRange(const BufferRange& Range, Byt
     }
 }
 
-void VulkanBufferManager::NotifyFrameCompleted(u32 Frame)
+ResultValue<DeviceAddress> VulkanBufferManager::GetBufferDeviceAddress(const BufferHandle Buffer, [[maybe_unused]] const u32 Frame)
+{
+    VulkanBuffer* pBuffer{nullptr};
+    if (GPUBuffers.contains(Buffer))
+    {
+        const auto it = GPUBuffers.find(Buffer);
+        pBuffer = &it->second;
+    }
+    else if (HostVisBuffers.contains(Buffer))
+    {
+        const auto it = HostVisBuffers.find(Buffer);
+        pBuffer = &it->second;
+    }
+    else if (DynamicBuffers.contains(Buffer))
+    {
+        const auto it = DynamicBuffers.find(Buffer);
+        pBuffer = &it->second.Buffers[Frame];
+    }
+    else
+    {
+        return ResultError(RenderResult::NotSupported);
+    }
+
+    return pBuffer->GetDeviceAddress();
+}
+
+void VulkanBufferManager::NotifyFrameCompleted(const u32 Frame)
 {
     BuffersToDestroy[Frame].clear();
 }
@@ -163,13 +213,13 @@ void VulkanBufferManager::NotifyFrameCompleted(u32 Frame)
 RenderResult VulkanBufferManager::WriteBufferRangeImmediate(const BufferRange& Range, ByteView Data)
 {
     CRVM_ASSERT(!Data.empty() && Data.size() <= Range.Size);
-    CRVM_LOG_RETURN_IF(!Buffers.contains(Range.Handle) && !DynamicBuffers.contains(Range.Handle),
+    CRVM_LOG_RETURN_IF(!GPUBuffers.contains(Range.Handle) && !DynamicBuffers.contains(Range.Handle),
                        RenderResult::ResourceNotFound,
                        VulkanLogger,
                        kError,
                        "Attempt to write to buffer that does not exist");
 
-    if (Buffers.contains(Range.Handle))
+    if (GPUBuffers.contains(Range.Handle))
     {
         auto bufferRes = VulkanBuffer::CreateStaging(Core, Range.Size);
         CRVM_LOG_RETURN_IF(!bufferRes.has_value(), bufferRes.error(), VulkanLogger, kError, "Failed create staging buffer");
@@ -191,7 +241,7 @@ RenderResult VulkanBufferManager::WriteBufferRangeImmediate(const BufferRange& R
         vk::Result res = device.allocateCommandBuffers(&allocInfo, &cmd);
         CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, RenderResult::InternalError, VulkanLogger, kError, "Failed to allocate command pool");
 
-        vk::Buffer dst = Buffers.at(Range.Handle).GetBuffer();
+        vk::Buffer dst = GPUBuffers.at(Range.Handle).GetBuffer();
 
         vk::FenceCreateInfo fenceInfo{};
         auto fenceRes = device.createFence(fenceInfo);
@@ -234,11 +284,20 @@ RenderResult VulkanBufferManager::WriteBufferRangeImmediate(const BufferRange& R
 
         device.destroyFence(fence);
     }
+    else if (HostVisBuffers.contains(Range.Handle))
+    {
+        auto it = GPUBuffers.find(Range.Handle);
+        VulkanBuffer& buffer = it->second;
+        auto* pMapped = static_cast<u8*>(buffer.GetMapped());
+
+        std::memcpy(pMapped + Range.Offset, Data.data(), Range.Size);
+        buffer.Flush(Range.Size, Range.Offset);
+    }
     else if (DynamicBuffers.contains(Range.Handle))
     {
         auto it = DynamicBuffers.find(Range.Handle);
         VulkanBuffer& buffer = it->second.Buffers[Core->GetCurrentFrame()];
-        void* pMapped = buffer.GetMapped();
+        auto* pMapped = static_cast<u8*>(buffer.GetMapped());
 
         std::memcpy(pMapped + Range.Offset, Data.data(), Range.Size);
         buffer.Flush(Range.Size, Range.Offset);

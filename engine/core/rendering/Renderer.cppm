@@ -20,17 +20,47 @@ public:
     Renderer(RenderingAPI Api, Event::GlobalEventBus* InEventHandler, const eastl::vector<eastl::string>& ShaderIncludePaths);
     ~Renderer();
 
-    IRenderCore* GetCore() {return RenderCore.get();}
+    [[nodiscard]] IRenderCore* GetCore() const {return RenderCore.get();}
 
     template<BufferType Type>
     Buffer<Type> NewBuffer(const BufferCreateParams& Params);
 
     template<typename T, BufferType Type>
-    GPUArray<T, Type> NewArray(const BufferCreateParams& Params);
+    Array<T, Type> NewArray(const ArrayCreateParams& Params);
 
 private:
     Auto<Event::GlobalEventBus*> EventHandler{nullptr};
-    eastl::fixed_vector<Event::EventRegisterTag, 3, false> UnsubEventList{};
     eastl::unique_ptr<IRenderCore> RenderCore{nullptr};
 };
+
+template<BufferType Type>
+Buffer<Type> Renderer::NewBuffer(const BufferCreateParams& Params)
+{
+    CRVM_ASSERT(RenderCore);
+    CRVM_ASSERT(Params.Access == Type); // TODO: theres a better way to handle this
+    auto result = RenderCore->BufferCreate(Params);
+    CRVM_ASSERT(result.has_value());
+    Buffer<Type> buffer{};
+    buffer.Core = RenderCore.get();
+    buffer.Handle = result.value();
+    buffer.Usage = Params.Usage;
+    buffer.SizeBytes = Params.SizeBytes;
+    return buffer;
+}
+
+template<typename T, BufferType Type>
+Array<T, Type> Renderer::NewArray(const ArrayCreateParams& Params)
+{
+    CRVM_ASSERT(RenderCore);
+    Array<T, Type> array{};
+    array.InnerBuffer = NewBuffer<Type>(BufferCreateParams{
+        .Usage = Params.Usage,
+        .Access = Type,
+        .SizeBytes = sizeof(T) * Params.Count,
+        .DebugName = Params.DebugName
+    });
+    array.Count = Params.Count;
+    return array;
+}
+
 }

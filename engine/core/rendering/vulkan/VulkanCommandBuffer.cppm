@@ -26,6 +26,8 @@ public:
     {
         CRVM_ASSERT(Core);
         CRVM_ASSERT(Swapchain);
+
+        CachedLayout = Core->GetBindlessManager()->GetPipelineLayout();
     }
 
     ~VulkanCommandBuffer() = default;
@@ -37,8 +39,8 @@ public:
 
     [[nodiscard]] bool Begin() const
     {
-        vk::CommandBufferBeginInfo info;
-        vk::Result res = CmdBuf.begin(info);
+        const vk::CommandBufferBeginInfo info{};
+        const vk::Result res = CmdBuf.begin(info);
         CRVM_LOG_IF(res != vk::Result::eSuccess, VulkanLogger, kError, "Failed to begin command recording");
 
         auto* bindlessMngr = Core->GetBindlessManager();
@@ -53,12 +55,12 @@ public:
         return true;
     }
 
-    void BeginRendering() const
+    void BeginRendering(const RenderBeginOp BeginOp) const
     {
         vk::RenderingAttachmentInfo colorAttachment;
         vk::RenderingAttachmentInfo depthAttachment;
         vk::RenderingInfo renderInfo;
-        Swapchain->FillRenderingInfo(colorAttachment, depthAttachment, renderInfo);
+        Swapchain->FillRenderingInfo(colorAttachment, depthAttachment, renderInfo, BeginOp);
 
         CmdBuf.beginRendering(renderInfo);
     }
@@ -91,11 +93,19 @@ public:
     void BindIndexBuffer(const BufferHandle IndexBuffer, const IndexBufferType Type) const
     {
         auto* bufferMngr = Core->GetBufferManager();
-        const auto res = bufferMngr->FindBuffer(IndexBuffer);
+        const auto res = bufferMngr->FindBuffer(IndexBuffer, Core->GetCurrentFrame());
         CRVM_LOG_RETURN_IF(!res.has_value(), /*void*/;, VulkanLogger, kError, "Failed to bind index buffer: resource not found");
 
         const vk::Buffer buffer = res.value()->GetBuffer();
         CmdBuf.bindIndexBuffer(buffer, 0, Util::ToVulkanType(Type));
+    }
+
+    void PushDrawData(const Shader::GPUPtr<void> Ptr) const
+    {
+        Shader::PushData pc{};
+        pc.pDraw = Ptr;
+
+        CmdBuf.pushConstants(CachedLayout, vk::ShaderStageFlagBits::eAll, 0, sizeof(Shader::PushData), &pc);
     }
 
     void ResetScissor() const
@@ -133,7 +143,7 @@ public:
 
     [[nodiscard]] bool End() const
     {
-        vk::Result res = CmdBuf.end();
+        const vk::Result res = CmdBuf.end();
         CRVM_LOG_IF(res != vk::Result::eSuccess, VulkanLogger, kError, "Failed to begin command recording");
         return true;
     }
@@ -142,5 +152,6 @@ private:
     VulkanCore* Core{nullptr};
     VulkanSwapchain* Swapchain{nullptr};
     vk::CommandBuffer CmdBuf{nullptr};
+    vk::PipelineLayout CachedLayout{nullptr};
 };
 }

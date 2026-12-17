@@ -38,8 +38,12 @@ export using Size3Di = Size3D<i32>;
 export using Size3Df = Size3D<f32>;
 export using Size3Dd = Size3D<f64>;
 
-export using Offset3D = Size3D<u32>;
+export using Offset3D = Size3D<i32>;
 
+export struct CRVM_API Rect3D {
+    Offset3D Offset{};
+    Size3Du Size{};
+};
 
 
 }

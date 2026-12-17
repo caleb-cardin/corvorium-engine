@@ -55,6 +55,7 @@ public:
     ResultValue<const VulkanShader*> GetOrCreateShader(const eastl::string& ShaderPath,
                                                        const ShaderCompiler::CompileContext* Context = nullptr);
     const VulkanShader* GetShader(ShaderHandle Shader);
+    void DestroyShader(ShaderHandle Shader);
 
 private:
     vk::Device Device{nullptr};

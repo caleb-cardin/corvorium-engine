@@ -11,9 +11,8 @@ import :VulkanCore;
 import vulkan;
 
 namespace Corvorium::Rendering::Vulkan {
-vk::BufferUsageFlagBits ToVulkanType(BufferUsage Usage)
+static vk::BufferUsageFlagBits ToVulkanType(const BufferUsage Usage)
 {
-    if (u32(Usage) == 0) return {};
     switch (Usage)
     {
     case BufferUsage::ShaderResource:
@@ -27,9 +26,10 @@ vk::BufferUsageFlagBits ToVulkanType(BufferUsage Usage)
     }
 }
 
-ResultValue<VulkanBuffer> VulkanBuffer::Create(VulkanCore* Core, const BufferCreateParams& Params)
+ResultValue<VulkanBuffer> VulkanBuffer::Create(const VulkanCore* Core, const BufferCreateParams& Params)
 {
     CRVM_ASSERT(Core);
+    CRVM_ASSERT(Params.SizeBytes > 0);
 
     vk::BufferCreateInfo info{};
     info.size = Params.SizeBytes;
@@ -42,10 +42,15 @@ ResultValue<VulkanBuffer> VulkanBuffer::Create(VulkanCore* Core, const BufferCre
 
     info.sharingMode = vk::SharingMode::eConcurrent;
     // TODO : Blanket queue family for now, specific if needed later
-    const auto qfRes = Core->GetQueueFamily(QueueRoleFlagBits::Graphics | QueueRoleFlagBits::Compute | QueueRoleFlagBits::Present);
+    eastl::array<u32, 2> queueFamilies{};
+    auto qfRes = Core->GetQueueFamily(QueueRoleFlagBits::Graphics | QueueRoleFlagBits::Present);
     CRVM_LOG_RETURN_IF(!qfRes.has_value(), ResultError(RenderResult::InitializationFailed), VulkanLogger, kError, "Failed to create buffer");
-    info.queueFamilyIndexCount = 1;
-    info.pQueueFamilyIndices = &qfRes.value();
+    queueFamilies[0] = qfRes.value();
+    qfRes = Core->GetQueueFamily(QueueRole::Transfer);
+    CRVM_LOG_RETURN_IF(!qfRes.has_value(), ResultError(RenderResult::InitializationFailed), VulkanLogger, kError, "Failed to create buffer");
+    queueFamilies[1] = qfRes.value();
+    info.queueFamilyIndexCount = static_cast<u32>(queueFamilies.size());
+    info.pQueueFamilyIndices = queueFamilies.data();
 
     VmaAllocationCreateInfo allocCreateInfo{};
     allocCreateInfo.flags = 0;
@@ -54,7 +59,7 @@ ResultValue<VulkanBuffer> VulkanBuffer::Create(VulkanCore* Core, const BufferCre
     {
         allocCreateInfo.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE;
     }
-    else if (Params.Access == BufferType::Dynamic)
+    else if (Params.Access == BufferType::Dynamic || Params.Access == BufferType::HostVisible)
     {
         allocCreateInfo.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT;
         allocCreateInfo.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE;
@@ -93,6 +98,7 @@ ResultValue<VulkanBuffer> VulkanBuffer::Create(VulkanCore* Core, const BufferCre
 
     VulkanBuffer newBuffer{};
     newBuffer.Buffer = buffer;
+    newBuffer.Allocator = allocator;
     newBuffer.Allocation = allocation;
 
     newBuffer.MappedMemory = allocationInfo.pMappedData ? allocationInfo.pMappedData : nullptr;
@@ -107,7 +113,7 @@ ResultValue<VulkanBuffer> VulkanBuffer::Create(VulkanCore* Core, const BufferCre
     return newBuffer;
 }
 
-ResultValue<VulkanBuffer> VulkanBuffer::CreateStaging(VulkanCore* Core, u64 SizeBytes)
+ResultValue<VulkanBuffer> VulkanBuffer::CreateStaging(const VulkanCore* Core, const u64 SizeBytes)
 {
     CRVM_ASSERT(Core);
 
@@ -116,10 +122,15 @@ ResultValue<VulkanBuffer> VulkanBuffer::CreateStaging(VulkanCore* Core, u64 Size
     info.usage = vk::BufferUsageFlagBits::eTransferSrc;
     info.sharingMode = vk::SharingMode::eConcurrent;
     // TODO : Blanket queue family for now, specific if needed later
-    const auto qfRes = Core->GetQueueFamily(QueueRoleFlagBits::Graphics | QueueRoleFlagBits::Compute | QueueRoleFlagBits::Present);
+    eastl::array<u32, 2> queueFamilies{};
+    auto qfRes = Core->GetQueueFamily(QueueRoleFlagBits::Graphics | QueueRoleFlagBits::Present);
     CRVM_LOG_RETURN_IF(!qfRes.has_value(), ResultError(RenderResult::InitializationFailed), VulkanLogger, kError, "Failed to create buffer");
-    info.queueFamilyIndexCount = 1;
-    info.pQueueFamilyIndices = &qfRes.value();
+    queueFamilies[0] = qfRes.value();
+    qfRes = Core->GetQueueFamily(QueueRole::Transfer);
+    CRVM_LOG_RETURN_IF(!qfRes.has_value(), ResultError(RenderResult::InitializationFailed), VulkanLogger, kError, "Failed to create buffer");
+    queueFamilies[1] = qfRes.value();
+    info.queueFamilyIndexCount = static_cast<u32>(queueFamilies.size());
+    info.pQueueFamilyIndices = queueFamilies.data();
 
     VmaAllocationCreateInfo allocCreateInfo{};
     allocCreateInfo.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT;
@@ -152,8 +163,8 @@ ResultValue<VulkanBuffer> VulkanBuffer::CreateStaging(VulkanCore* Core, u64 Size
 
     VulkanBuffer newBuffer{};
     newBuffer.Buffer = buffer;
+    newBuffer.Allocator = allocator;
     newBuffer.Allocation = allocation;
-
     newBuffer.MappedMemory = allocationInfo.pMappedData;
 
     newBuffer.Size = SizeBytes;

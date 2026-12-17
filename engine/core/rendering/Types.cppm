@@ -1,8 +1,6 @@
 // Copyright © 2026 Caleb Cardin. All rights reserved.
 module;
 #include "CorvoriumApi.h"
-#include "common/Assert.hpp"
-#include "common/FlagTypeMacro.hpp"
 
 #include "EASTL/string.h"
 #include "EASTL/vector.h"
@@ -12,6 +10,7 @@ import ResultValue;
 import CommonTypes;
 export import RenderingCommon;
 import RenderEvents;
+import Primitives;
 
 namespace Corvorium {
 namespace Rendering {
@@ -69,6 +68,11 @@ export using ImageHandle = HandleType<Internal::Image>;
 export using MeshHandle = HandleType<Internal::Mesh>;
 export using PipelineHandle = HandleType<Internal::Pipeline>;
 
+export enum class RenderBeginOp : u8 {
+    Clear,
+    Load
+};
+
 export enum class PrimitiveType : u8 {
     Default,
     PointList,
@@ -112,6 +116,7 @@ export enum class BufferUsage : u8 {
 
 export enum class BufferType : u8 {
     GPU,
+    HostVisible,
     Dynamic,
     Readback
 };
@@ -137,10 +142,25 @@ export struct CRVM_API BufferCreateParams {
     const char* DebugName{};
 };
 
+export struct CRVM_API ArrayCreateParams {
+    BufferUsage Usage{};
+    u64 Count{0};
+    const char* DebugName{};
+};
+
 export struct CRVM_API BufferRange {
     BufferHandle Handle{};
     u64 Offset{};
     u64 Size{};
+};
+
+export struct CRVM_API ImageUpload {
+    ImageHandle Image{};
+    Rect2D Region{};
+    ByteView Data{};
+    Format DataFormat{};
+    u32 ImageRowLength{};
+    bool DiscardContents{true};
 };
 
 }

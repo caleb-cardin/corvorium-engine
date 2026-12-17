@@ -102,13 +102,22 @@ ResultValue<const VulkanShader*> VulkanShaderCache::GetOrCreateShader(const east
     return &shaderElement.second;
 }
 
-const VulkanShader* VulkanShaderCache::GetShader(ShaderHandle Shader)
+const VulkanShader* VulkanShaderCache::GetShader(const ShaderHandle Shader)
 {
     if (HandleToShaderMap.contains(Shader))
     {
         return &HandleToShaderMap[Shader];
     }
     return nullptr;
+}
+
+void VulkanShaderCache::DestroyShader(const ShaderHandle Shader)
+{
+    if (!HandleToShaderMap.contains(Shader)) return;
+
+    auto it = HandleToShaderMap.find(Shader);
+    Device.destroyShaderModule(it->second.Module);
+    HandleToShaderMap.erase(it);
 }
 
 

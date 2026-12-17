@@ -29,7 +29,6 @@ inline auto& VulkanDispatch = vk::detail::defaultDispatchLoaderDynamic;
 
 Log::Logger VulkanLogger{"VulkanRendering"};
 
-constexpr u32 kMaxFramesInFlight = 2;
 constexpr u64 kMaxTimeout = UINT64_MAX;
 
 namespace Features {
@@ -171,10 +170,15 @@ void GetSupportedRenderTargetFormats(vk::PhysicalDevice PhysicalDevice, vk::Form
 // Conversions
 // ======================================================
 
-inline vk::Extent2D ToVulkanType(Size2D Size) {return {Size.X, Size.Y};}
-inline vk::Extent3D ToVulkanType(Size3D Size) {return {Size.X, Size.Y, Size.Z};}
+inline vk::Extent2D ToVulkanExtent(const Size2Du Size) {return {Size.X, Size.Y};}
+inline vk::Extent3D ToVulkanExtent(const Size3Du Size) {return {Size.X, Size.Y, Size.Z};}
+inline vk::Extent3D AugmentExtent(const vk::Extent2D Size) {return {Size.width, Size.height, 1};}
 
-inline vk::ImageUsageFlags ToVulkanType(ImageUsageFlags Flags)
+inline vk::Offset2D ToVulkanOffset(const Offset2D Offset) {return {Offset.X, Offset.Y};}
+inline vk::Offset3D ToVulkanOffset(const Offset3D Offset) {return {Offset.X, Offset.Y, Offset.X};}
+inline vk::Offset3D AugmentOffset(const vk::Offset2D Size) {return {Size.x, Size.y, 0};}
+
+inline vk::ImageUsageFlags ToVulkanType(const ImageUsageFlags Flags)
 {
     vk::ImageUsageFlags outFlags{};
     if (Flags & ImageUsageFlagBits::ColorAttachment) outFlags |= vk::ImageUsageFlagBits::eColorAttachment;
@@ -186,7 +190,7 @@ inline vk::ImageUsageFlags ToVulkanType(ImageUsageFlags Flags)
     return outFlags;
 }
 
-inline vk::ShaderStageFlags ToVulkanType(ShaderStageFlags StageFlags)
+inline vk::ShaderStageFlags ToVulkanType(const ShaderStageFlags StageFlags)
 {
     vk::ShaderStageFlags outFlags{};
     if (StageFlags & ShaderStageFlagBits::Vertex) outFlags |= vk::ShaderStageFlagBits::eVertex;
@@ -286,7 +290,75 @@ inline vk::Format ToVulkanType(Format InFormat)
     }
 }
 
-const char* ToString(Shader::BindlessResourceType Type)
+constexpr u8 FormatTexelSize(const Format InFormat)
+{
+    static constexpr u8 _8b = 1;
+    static constexpr u8 _16b = 2;
+    static constexpr u8 _32b = 4;
+    switch (InFormat)
+    {
+    case Format::R8_Unorm:
+        [[fallthrough]];
+    case Format::R8_Srgb:
+        return _8b;
+
+    case Format::RG8_Unorm:
+        [[fallthrough]];
+    case Format::RG8_Srgb:
+        return _8b * 2;
+
+    case Format::RGBA8_Unorm:
+        [[fallthrough]];
+    case Format::RGBA8_Srgb:
+        [[fallthrough]];
+    case Format::BGRA8_Unorm:
+        [[fallthrough]];
+    case Format::BGRA8_Srgb:
+        return _8b * 4;
+
+    case Format::R16_Sfloat:
+        return _16b;
+
+    case Format::RG16_Sfloat:
+        return _16b * 2;
+
+    case Format::RGBA16_Sfloat:
+        return _16b * 4;
+
+    case Format::R32_Sfloat:
+        [[fallthrough]];
+    case Format::R32_Uint:
+        return _32b;
+
+    case Format::RG32_Sfloat:
+        [[fallthrough]];
+    case Format::RG32_Uint:
+        return _32b * 2;
+
+    case Format::RGB32_Sfloat:
+        [[fallthrough]];
+    case Format::RGB32_Uint:
+        return _32b * 3;
+
+    case Format::RGBA32_Sfloat:
+        [[fallthrough]];
+    case Format::RGBA32_Uint:
+        return _32b * 4;
+
+    case Format::D32_Sfloat:
+        return _32b;
+    case Format::D24_Unorm_S8Uint:
+        return _32b;
+
+    case Format::Undefined:
+        [[fallthrough]];
+    default:
+        CRVM_ASSERT_MSG(false, "Unexpected format.");
+        return 0;
+    }
+}
+
+const char* ToString(const Shader::BindlessResourceType Type)
 {
     switch (Type) {
     case Shader::BindlessResourceType::Texture2D:

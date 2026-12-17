@@ -76,20 +76,22 @@ public:
     [[nodiscard]] RenderResult EndFrame() override;
 
     [[nodiscard]] ResultValue<ShaderHandle> ShaderCreate(const eastl::string& Name) override;
+    void ShaderDestroy(ShaderHandle Shader) override;
 
     [[nodiscard]] ResultValue<PipelineHandle> PipelineCreate(const GraphicsPipelineCreateParams& Params) override;
 
-    [[nodiscard]] ResultValue<ImageHandle> ImageCreate(Size2D Size, Format Format, ImageUsageFlags Usage) override;
-    [[nodiscard]] ResultValue<ImageHandle> ImageCreate(Size3D Size, Format Format, ImageUsageFlags Usage) override;
+    [[nodiscard]] ResultValue<ImageHandle> ImageCreate(Size2Du Size, Format Format, ImageUsageFlags Usage) override;
+    [[nodiscard]] ResultValue<ImageHandle> ImageCreate(Size3Du Size, Format Format, ImageUsageFlags Usage) override;
     void ImageDestroy(ImageHandle Image) override;
-    [[nodiscard]] RenderResult ImageFillFromMemorySync(ImageHandle Image, ByteView Data, Format DataFormat) override;
+    [[nodiscard]] RenderResult ImageUploadBatchSync(eastl::span<ImageUpload> Uploads, eastl::vector<RenderResult>& Results) override;
 
     [[nodiscard]] ResultValue<Shader::TextureAccessor> CreateAccessorData(ImageHandle Image, SamplerPreset Sampler) override;
 
     [[nodiscard]] ResultValue<BufferHandle> BufferCreate(const BufferCreateParams& Params) override;
     void BufferDestroy(BufferHandle Buffer) override;
-    [[nodiscard]] RenderResult BufferWriteRange(const BufferRange& Range, void* Data, BufferUploadMode Mode) override;
+    [[nodiscard]] RenderResult BufferWriteRange(const BufferRange& Range, ByteView Data, BufferUploadMode Mode) override;
     [[nodiscard]] RenderResult BufferIsReady(BufferHandle Handle) override;
+    [[nodiscard]] ResultValue<DeviceAddress> BufferGetDeviceAddress(BufferHandle Handle) override;
 
     // ==================================================================
     // VulkanCore methods

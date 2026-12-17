@@ -67,8 +67,14 @@ void VulkanSwapchain::Teardown()
         FramebufferImageViews.clear();
         FramebufferImages.clear();
 
-        for (auto& pColor: ColorImages) pColor.reset();
-        for (auto& pDepth: DepthImages) pDepth.reset();
+        for (auto& pColor: ColorImages)
+        {
+            pColor.reset();
+        }
+        for (auto& pDepth: DepthImages)
+        {
+            pDepth.reset();
+        }
 
         if (Swapchain)
         {
@@ -86,7 +92,9 @@ void VulkanSwapchain::Teardown()
         }
 
         for (auto& sem: FrameCompleteSemaphores)
+        {
             if (sem) device.destroySemaphore(sem);
+        }
         FrameCompleteSemaphores.clear();
     }
 
@@ -245,54 +253,6 @@ RenderResult VulkanSwapchain::CreateOrRecreateSwapchain()
     return RenderResult::Success;
 }
 
-bool VulkanSwapchain::CreateSyncPrimitives()
-{
-    vk::Device device = Core->GetDevice();
-
-    vk::SemaphoreCreateInfo semaphoreInfo{};
-    for (auto& semaphore: ImageAvailableSemaphores)
-    {
-        auto result = device.createSemaphore(semaphoreInfo);
-        if (!result.has_value()) return false;
-        semaphore = result.value;
-    }
-    FrameCompleteSemaphores.resize(FramebufferImages.size());
-    for (auto& semaphore: FrameCompleteSemaphores)
-    {
-        auto result = device.createSemaphore(semaphoreInfo);
-        if (!result.has_value()) return false;
-        semaphore = result.value;
-    }
-    return true;
-}
-
-bool VulkanSwapchain::RecreateFrameCompleteSema(u32 NewCount)
-{
-    vk::Device device = Core->GetDevice();
-    const vk::SemaphoreCreateInfo semaphoreInfo{};
-    const u32 oldCount = FrameCompleteSemaphores.size();
-    if (NewCount == oldCount) return true;
-    else if (NewCount > oldCount)
-    {
-        FrameCompleteSemaphores.resize(NewCount);
-        for (u32 i = oldCount; i < NewCount; ++i)
-        {
-            auto result = device.createSemaphore(semaphoreInfo);
-            if (!result.has_value()) return false;
-            FrameCompleteSemaphores[i] = result.value;
-        }
-        return true;
-    }
-    else // NewCount < oldCount
-    {
-        for (u32 i = NewCount; i < oldCount; ++i)
-        {
-            device.destroySemaphore(FrameCompleteSemaphores[i]);
-        }
-        FrameCompleteSemaphores.resize(NewCount);
-    }
-}
-
 void VulkanSwapchain::OnWindowResized(u32 Width, u32 Height)
 {
     bIsOutOfDate = true;
@@ -304,8 +264,8 @@ void VulkanSwapchain::OnWindowResized(u32 Width, u32 Height)
 
 vk::Result VulkanSwapchain::AcquireImage(const u32 Frame)
 {
-    vk::Device device = Core->GetDevice();
-    auto result = device.acquireNextImageKHR(Swapchain, kMaxTimeout, ImageAvailableSemaphores[Frame]);
+    const vk::Device device = Core->GetDevice();
+    const auto result = device.acquireNextImageKHR(Swapchain, kMaxTimeout, ImageAvailableSemaphores[Frame]);
     if (result.result == vk::Result::eSuboptimalKHR) bIsOutOfDate = true;
     CRVM_LOG_RETURN_IF(!result.has_value() && (result.result != vk::Result::eSuboptimalKHR),
                        result.result,
@@ -314,11 +274,9 @@ vk::Result VulkanSwapchain::AcquireImage(const u32 Frame)
                        "Failed to acquire swapchain image.");
     LastAcquiredImage = result.value;
 
-    FrameCommandLists[Frame].CommandBuffers.clear();
+    FreeCommandBuffers(Frame);
 
-    InitializeCommandList(Frame);
-
-    return vk::Result::eSuccess;
+    return InitializeCommandList(Frame);
 }
 
 vk::Result VulkanSwapchain::AllocateCommandBuffer(const u32 Frame, i32 Priority, vk::CommandBuffer& OutCmdBuf)
@@ -378,18 +336,19 @@ void VulkanSwapchain::HandlePresentResult(vk::Result Result)
 
 void VulkanSwapchain::FillRenderingInfo(vk::RenderingAttachmentInfo& ColorAttachment,
                                         vk::RenderingAttachmentInfo& DepthAttachment,
-                                        vk::RenderingInfo& RenderInfo) const
+                                        vk::RenderingInfo& RenderInfo,
+                                        const RenderBeginOp BeginOp) const
 {
     ColorAttachment.imageView = ColorImages[Core->GetCurrentFrame()]->GetImageView();
     ColorAttachment.imageLayout = vk::ImageLayout::eColorAttachmentOptimal;
     // TODO : MSAA
+    ColorAttachment.loadOp = BeginOp == RenderBeginOp::Clear ? vk::AttachmentLoadOp::eClear : vk::AttachmentLoadOp::eLoad;
     ColorAttachment.storeOp = vk::AttachmentStoreOp::eStore;
-    ColorAttachment.loadOp = vk::AttachmentLoadOp::eClear;
     ColorAttachment.clearValue = vk::ClearColorValue{0.f, 0.f, 0.f, 1.f};
 
     DepthAttachment.imageView = DepthImages[Core->GetCurrentFrame()]->GetImageView();
     DepthAttachment.imageLayout = vk::ImageLayout::eDepthStencilAttachmentOptimal;
-    DepthAttachment.loadOp = vk::AttachmentLoadOp::eClear;
+    DepthAttachment.loadOp = BeginOp == RenderBeginOp::Clear ? vk::AttachmentLoadOp::eClear : vk::AttachmentLoadOp::eLoad;
     DepthAttachment.storeOp = vk::AttachmentStoreOp::eStore;
     DepthAttachment.clearValue = vk::ClearDepthStencilValue{1.f, 0};
 
@@ -400,12 +359,59 @@ void VulkanSwapchain::FillRenderingInfo(vk::RenderingAttachmentInfo& ColorAttach
     RenderInfo.pDepthAttachment = &DepthAttachment;
 }
 
+bool VulkanSwapchain::CreateSyncPrimitives()
+{
+    const vk::Device device = Core->GetDevice();
+
+    const vk::SemaphoreCreateInfo semaphoreInfo{};
+    for (auto& semaphore: ImageAvailableSemaphores)
+    {
+        auto result = device.createSemaphore(semaphoreInfo);
+        if (!result.has_value()) return false;
+        semaphore = result.value;
+    }
+    FrameCompleteSemaphores.resize(FramebufferImages.size());
+    for (auto& semaphore: FrameCompleteSemaphores)
+    {
+        auto result = device.createSemaphore(semaphoreInfo);
+        if (!result.has_value()) return false;
+        semaphore = result.value;
+    }
+    return true;
+}
+
+void VulkanSwapchain::RecreateFrameCompleteSema(const u32 NewCount)
+{
+    const vk::Device device = Core->GetDevice();
+    constexpr vk::SemaphoreCreateInfo semaphoreInfo{};
+
+    if (const u32 oldCount = FrameCompleteSemaphores.size(); NewCount == oldCount) return;
+    else if (NewCount > oldCount)
+    {
+        FrameCompleteSemaphores.resize(NewCount);
+        for (u32 i = oldCount; i < NewCount; ++i)
+        {
+            auto result = device.createSemaphore(semaphoreInfo);
+            if (!result.has_value()) return;
+            FrameCompleteSemaphores[i] = result.value;
+        }
+    }
+    else // NewCount < oldCount
+    {
+        for (u32 i = NewCount; i < oldCount; ++i)
+        {
+            device.destroySemaphore(FrameCompleteSemaphores[i]);
+        }
+        FrameCompleteSemaphores.resize(NewCount);
+    }
+}
+
 void VulkanSwapchain::ReleaseCommandResources()
 {
     vk::Device device = Core->GetDevice();
-    for (auto& cmdList: FrameCommandLists)
+    for (u32 i = 0; i < FrameCommandLists.size(); ++i)
     {
-        cmdList.CommandBuffers.clear();
+        FreeCommandBuffers(i);
     }
 }
 
@@ -567,7 +573,7 @@ vk::Result VulkanSwapchain::InitializeCommandList(const u32 Frame)
     cbEnd.pipelineBarrier2(blitDep);
 
     constexpr vk::ImageSubresourceLayers subresourceLayers{vk::ImageAspectFlagBits::eColor, 0, 0, 1};
-    constexpr  vk::Offset3D offset {0, 0, 0};
+    constexpr vk::Offset3D offset{0, 0, 0};
     vk::ImageBlit2 region{};
     region.srcSubresource = subresourceLayers;
     region.srcOffsets[0] = offset;
@@ -612,6 +618,24 @@ vk::Result VulkanSwapchain::InitializeCommandList(const u32 Frame)
     CRVM_LOG_RETURN_IF(endResult != vk::Result::eSuccess, res, VulkanLogger, kError, "Failed to end command recording.");
 
     return vk::Result::eSuccess;
+}
+
+void VulkanSwapchain::FreeCommandBuffers(const u32 Frame)
+{
+    auto& cmdBuffers = FrameCommandLists[Frame].CommandBuffers;
+    if (cmdBuffers.size() == 0) return;
+    eastl::vector<vk::CommandBuffer> buffers{};
+    buffers.resize(cmdBuffers.size());
+    eastl::transform(cmdBuffers.begin(),
+                     cmdBuffers.end(),
+                     buffers.begin(),
+                     [](const FrameCommandList::OrderedBuffer& Buffer) {
+                         return Buffer.Cb;
+                     });
+
+    const vk::Device device = Core->GetDevice();
+    device.freeCommandBuffers(Core->GetFrameCommandPool(Frame), static_cast<u32>(buffers.size()), buffers.data());
+    cmdBuffers.clear();
 }
 
 vk::Result VulkanSwapchain::AllocateCommandBuffer_Internal(const u32 Frame, const i32 Priority, vk::CommandBuffer& OutCmdBuf)

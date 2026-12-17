@@ -12,16 +12,7 @@ export import :Primitives;
 
 namespace Corvorium {
 namespace Rendering {
-export struct CRVM_API Size2D {
-    u32 X;
-    u32 Y;
-};
-
-export struct CRVM_API Size3D {
-    u32 X;
-    u32 Y;
-    u32 Z;
-};
+export constexpr u32 kMaxFramesInFlight = 2;
 
 export enum class ImageUsageFlagBits : u8 {
     None = 0,

@@ -28,13 +28,11 @@ public:
     [[nodiscard]] ResultValue<BufferHandle> CreateBuffer(const BufferCreateParams& Params);
     void DestroyBuffer(BufferHandle Buffer, u32 CurrentFrame);
 
-    [[nodiscard]] ResultValue<VulkanBuffer*> FindBuffer(BufferHandle Buffer);
-    [[nodiscard]] ResultValue<const VulkanBuffer*> FindBuffer(BufferHandle Buffer) const;
-
-    [[nodiscard]] ResultValue<VulkanBuffer*> FindDynamicBuffer(BufferHandle Buffer, u32 ForFrameIndex);
-    [[nodiscard]] ResultValue<const VulkanBuffer*> FindDynamicBuffer(BufferHandle Buffer, u32 ForFrameIndex) const;
+    [[nodiscard]] ResultValue<VulkanBuffer*> FindBuffer(BufferHandle Buffer, u32 ForFrameIndex);
+    [[nodiscard]] ResultValue<const VulkanBuffer*> FindBuffer(BufferHandle Buffer, u32 ForFrameIndex) const;
 
     [[nodiscard]] RenderResult WriteBufferRange(const BufferRange& Range, ByteView Data, BufferUploadMode Mode);
+    [[nodiscard]] ResultValue<DeviceAddress> GetBufferDeviceAddress(BufferHandle Buffer, u32 Frame);
 
     void NotifyFrameCompleted(u32 Frame);
 private:
@@ -45,7 +43,8 @@ private:
     Auto<VulkanCore*> Core{nullptr};
     vk::CommandPool TransferCmdPool{nullptr};
 
-    eastl::hash_map<BufferHandle, VulkanBuffer, HandleHash> Buffers{};
+    eastl::hash_map<BufferHandle, VulkanBuffer, HandleHash> GPUBuffers{};
+    eastl::hash_map<BufferHandle, VulkanBuffer, HandleHash> HostVisBuffers{};
     eastl::hash_map<BufferHandle, DynamicBufferEntry, HandleHash> DynamicBuffers{};
 
     eastl::array<eastl::vector<VulkanBuffer>, kMaxFramesInFlight> BuffersToDestroy{};

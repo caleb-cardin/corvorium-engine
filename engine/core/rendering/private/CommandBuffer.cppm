@@ -34,9 +34,9 @@ bool CommandBuffer::Begin() const
     return CB_CALL_RET(Begin);
 }
 
-void CommandBuffer::BeginRendering() const
+void CommandBuffer::BeginRendering(RenderBeginOp BeginOp) const
 {
-    CB_CALL(BeginRendering);
+    CB_CALL(BeginRendering, BeginOp);
 }
 
 void CommandBuffer::EndRendering() const
@@ -54,6 +54,11 @@ void CommandBuffer::BindIndexBuffer(BufferHandle IndexBuffer, const IndexBufferT
     CB_CALL(BindIndexBuffer, IndexBuffer, Type);
 }
 
+void CommandBuffer::PushDrawData(Shader::GPUPtr<void> Ptr) const
+{
+    CB_CALL(PushDrawData, Ptr);
+}
+
 void CommandBuffer::ResetScissor() const
 {
     CB_CALL(ResetScissor);
@@ -66,7 +71,7 @@ void CommandBuffer::SetScissor(Rect2D Scissor) const
 
 void CommandBuffer::DrawIndexed(u32 Count, u32 First) const
 {
-    CB_CALL(DrawIndexedCount, Count, First);
+    CB_CALL(DrawIndexed, Count, First);
 }
 
 void CommandBuffer::Draw(const u32 Count) const

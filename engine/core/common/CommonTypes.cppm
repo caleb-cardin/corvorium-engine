@@ -36,13 +36,7 @@ public:
         return Handle != kInvalidHandle;
     }
 
-    bool operator==(const HandleType& Other) const { return Handle == Other.Handle; }
-
-    bool operator==(const Handle_t Other) const { return Handle == Other; }
-
-    bool operator<(const HandleType& Other) const { return Handle < Other.Handle; }
-
-    bool operator<(const Handle_t Other) const { return Handle < Other; }
+    auto operator<=>(const HandleType&) const = default;
 
     [[nodiscard]] u64 Get() const { return Handle; }
 

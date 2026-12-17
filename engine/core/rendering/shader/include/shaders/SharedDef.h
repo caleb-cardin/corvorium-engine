@@ -15,22 +15,25 @@ using float2 = glm::vec2;
 using float3 = glm::vec3;
 using float4 = glm::vec4;
 using float4x4 = glm::mat4;
-using u32 = uint32_t;
+using uint = uint32_t;
 using u64 = uint64_t;
 
-using TextureIndex = u32;
-using SamplerIndex = u32;
-using StorageIndex = u32;
+using TextureIndex = uint;
+using SamplerIndex = uint;
+using StorageIndex = uint;
 
 template<typename T> requires eastl::is_trivially_copyable_v<T> || eastl::is_same_v<T, void>
 struct GPUPtr {
     GPUPtr() = default;
 
-    explicit GPUPtr(u64 DeviceAddress)
+    explicit GPUPtr(const u64 DeviceAddress)
         : Address{DeviceAddress} {}
 
-    constexpr inline operator bool() const { return Address != 0; }
+    constexpr operator bool() const { return Address != 0; }
 
+    GPUPtr<void> VoidCast() const {return GPUPtr<void>(Address);}
+    template<typename U>
+    GPUPtr<U> TypeCast() const {return GPUPtr<U>(Address);}
 private:
     u64 Address{0};
 };
@@ -49,15 +52,15 @@ private:
 };
 
 struct TextureAccessor {
-    u32 Texture;
-    u32 Sampler;
+    uint Texture;
+    uint Sampler;
 };
 
 struct FrameData {};
 
 struct PushData {
-    FrameData* pFrame;
-    void* pDraw;
+    GPUPtr<FrameData> pFrame;
+    GPUPtr<void> pDraw;
 };
 
 SHADER_NAMESPACE_CLOSE
@@ -83,8 +86,8 @@ struct GPUSpan<T> {
 
 struct FrameData {};
 struct PushData {
-    FrameData* pFrame;
-    void* pDraw;
+    GPUPtr<FrameData> pFrame;
+    GPUPtr<void> pDraw;
 };
 [[vk::push_constant]]
 ConstantBuffer<PushData> pc;

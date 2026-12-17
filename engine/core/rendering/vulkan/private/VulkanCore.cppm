@@ -4,10 +4,12 @@ module;
 #include "common/Logging.hpp"
 
 #include "EASTL/hash_map.h"
+#include "EASTL/set.h"
 #include "EASTL/string.h"
 #include "EASTL/span.h"
 #include "EASTL/unique_ptr.h"
 #include "EASTL/variant.h"
+#include "EASTL/vector_set.h"
 
 #include "vma/vk_mem_alloc.h"
 module Rendering:VulkanCoreImpl;
@@ -214,6 +216,8 @@ ResultValue<CommandBuffer> VulkanCore::AllocateCommandBuffer(const Windowing::Wi
 
 RenderResult VulkanCore::EndFrame()
 {
+    BindlessManager->UpdateAndFlushDescriptors();
+
     // for presentation
     eastl::vector<vk::SwapchainKHR> swapchains{};
     swapchains.reserve(FrameActiveSwapchains.size());
@@ -270,19 +274,23 @@ RenderResult VulkanCore::EndFrame()
 
     CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, RenderResult::InternalError, VulkanLogger, kError, "Failed to present frame");
 
-
     FrameActiveSwapchains.clear();
     return RenderResult::Success;
 }
 
 ResultValue<ShaderHandle> VulkanCore::ShaderCreate(const eastl::string& Name)
 {
-    auto result = ShaderCache->GetOrCreateShader(Name);
+    const auto result = ShaderCache->GetOrCreateShader(Name);
     if (result.has_value())
     {
         return result.value()->Handle;
     }
     return ResultError(RenderResult::InternalError);
+}
+
+void VulkanCore::ShaderDestroy(const ShaderHandle Shader)
+{
+    ShaderCache->DestroyShader(Shader);
 }
 
 ResultValue<PipelineHandle> VulkanCore::PipelineCreate(const GraphicsPipelineCreateParams& Params)
@@ -303,18 +311,18 @@ ResultValue<PipelineHandle> VulkanCore::PipelineCreate(const GraphicsPipelineCre
     return it->second.GetHandle();
 }
 
-ResultValue<ImageHandle> VulkanCore::ImageCreate(Size2D Size, Format Format, ImageUsageFlags Usage)
+ResultValue<ImageHandle> VulkanCore::ImageCreate(const Size2Du Size, const Format Format, const ImageUsageFlags Usage)
 {
-    return ImageCreate(Size3D{Size.X, Size.Y, 1}, Format, Usage);
+    return ImageCreate(Size3Du{Size.X, Size.Y, 1}, Format, Usage);
 }
 
-ResultValue<ImageHandle> VulkanCore::ImageCreate(Size3D Size, Format Format, ImageUsageFlags Usage)
+ResultValue<ImageHandle> VulkanCore::ImageCreate(const Size3Du Size, const Format Format, const ImageUsageFlags Usage)
 {
     ImageCreateParams params{};
     params.Core = this;
     params.Format = Util::ToVulkanType(Format);
     params.Usage = Util::ToVulkanType(Usage);
-    params.Extent = Util::ToVulkanType(Size);
+    params.Extent = Util::ToVulkanExtent(Size);
 
     eastl::array<u32, 2> queueFamilies = {
         QueueManager.GetFamily(QueueRole::Graphics), QueueManager.GetFamily(QueueRole::Transfer)
@@ -334,27 +342,16 @@ void VulkanCore::ImageDestroy(ImageHandle Image)
     BindlessManager->DestroyImage(Image);
 }
 
-RenderResult VulkanCore::ImageFillFromMemorySync(ImageHandle Image, ByteView Data, Format DataFormat)
+RenderResult VulkanCore::ImageUploadBatchSync(const eastl::span<ImageUpload> Uploads, eastl::vector<RenderResult>& Results)
 {
-    VulkanImage* image = BindlessManager->GetImage(Image);
-    if (!image) return RenderResult::ResourceNotFound;
+    if (Uploads.empty()) return RenderResult::Success;
+    Results.clear();
+    Results.resize(Uploads.size(), RenderResult::Success);
 
-    const vk::Format format = Util::ToVulkanType(DataFormat);
-    if (format != vk::Format::eUndefined && format != image->GetFormat())
-        CRVM_LOG(VulkanLogger, kWarning, "Filling an image with format mismatch.");
-
-    auto bufferRes = VulkanBuffer::CreateStaging(this, Data.size());
-    CRVM_LOG_RETURN_IF(!bufferRes.has_value(), bufferRes.error(), VulkanLogger, kError, "Failed to upload to image");
-    VulkanBuffer buffer = eastl::move(bufferRes.value());
-
-    void* staging = buffer.GetMapped();
-    CRVM_ASSERT(staging);
-    std::memcpy(staging, Data.data(), Data.size());
-    buffer.Flush();
-
+    // TODO: all uploads/readbacks should go through a shared source, managing this better than a temporary transient pool
     vk::CommandPoolCreateInfo poolInfo{};
-    //poolInfo.queueFamilyIndex = transferFamily[0];
     poolInfo.flags = vk::CommandPoolCreateFlagBits::eTransient;
+    poolInfo.queueFamilyIndex = QueueManager.GetFamily(QueueRole::Transfer);
     auto commandPoolRes = Device.createCommandPool(poolInfo);
     CRVM_LOG_RETURN_IF(!commandPoolRes.has_value(), RenderResult::InternalError, VulkanLogger, kError, "Failed to upload to image");
     vk::CommandPool pool = commandPoolRes.value;
@@ -371,40 +368,116 @@ RenderResult VulkanCore::ImageFillFromMemorySync(ImageHandle Image, ByteView Dat
     res = cmdBuf.begin(beginInfo);
     CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, RenderResult::InternalError, VulkanLogger, kError, "Failed to upload to image");
 
-    vk::ImageMemoryBarrier2 barrier{};
-    barrier.srcStageMask = vk::PipelineStageFlagBits2::eNone;
-    barrier.srcAccessMask = vk::AccessFlagBits2::eNone;
-    barrier.dstStageMask = vk::PipelineStageFlagBits2::eCopy;
-    barrier.dstAccessMask = vk::AccessFlagBits2::eTransferWrite;
-    barrier.oldLayout = vk::ImageLayout::eUndefined;
-    barrier.newLayout = vk::ImageLayout::eTransferDstOptimal;
-    barrier.srcQueueFamilyIndex = vk::QueueFamilyIgnored;
-    barrier.dstQueueFamilyIndex = vk::QueueFamilyIgnored;
-    barrier.image = image->GetImage();
-    barrier.subresourceRange = {vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1};
+    u64 stagingSize = 0;
+    for (const auto& upload : Uploads)
+    {
+        const u64 align = Util::FormatTexelSize(upload.DataFormat);
+        stagingSize = (stagingSize + align - 1) / align * align + upload.Data.size();
+    }
+    auto bufferRes = VulkanBuffer::CreateStaging(this, stagingSize);
+    CRVM_LOG_RETURN_IF(!bufferRes.has_value(), bufferRes.error(), VulkanLogger, kError, "Failed to upload to image");
+    VulkanBuffer buffer = eastl::move(bufferRes.value());
+
+    auto* staging = static_cast<u8*>(buffer.GetMapped());
+    CRVM_ASSERT(staging);
+
+    eastl::set<ImageHandle> imagesWithBarriers{};
+    eastl::vector<vk::ImageMemoryBarrier2> barriers{};
+    barriers.reserve(Uploads.size());
+    eastl::vector<VulkanImage*> images{};
+    images.reserve(Uploads.size());
+    eastl::vector<u64> offsets{};
+    offsets.reserve(Uploads.size());
+
+    u64 stagingOffset = 0;
+    for (u32 i = 0; const auto& upload : Uploads)
+    {
+        VulkanImage* image = BindlessManager->GetImage(upload.Image);
+        images.emplace_back(image); // purposefully insert if null so images<->uploads remains 1-1
+        auto& savedOffset = offsets.emplace_back(0); // same here
+
+        if (!image)
+        {
+            CRVM_LOG(VulkanLogger, kError, "Image not found for upload");
+            Results[i++] = RenderResult::ResourceNotFound;
+            continue;
+        }
+
+        const vk::Format format = Util::ToVulkanType(upload.DataFormat);
+        if (format != vk::Format::eUndefined && format != image->GetFormat())
+            CRVM_LOG(VulkanLogger, kWarning, "Filling an image with format mismatch.");
+
+        const u64 align = Util::FormatTexelSize(upload.DataFormat);
+        stagingOffset += (align - stagingOffset % align) % align; // padding
+        savedOffset = stagingOffset;
+        std::memcpy(staging + stagingOffset, upload.Data.data(), upload.Data.size());
+        stagingOffset += upload.Data.size();
+
+        if (imagesWithBarriers.contains(upload.Image))
+        {
+            ++i;
+            continue;
+        }
+        imagesWithBarriers.insert(upload.Image);
+        vk::ImageMemoryBarrier2& barrier = barriers.emplace_back();
+        if (upload.DiscardContents)
+        {
+            barrier.oldLayout = vk::ImageLayout::eUndefined;
+        }
+        else
+        {
+            barrier.oldLayout = vk::ImageLayout::eShaderReadOnlyOptimal;
+        }
+        barrier.srcStageMask = vk::PipelineStageFlagBits2::eNone;
+        barrier.srcAccessMask = vk::AccessFlagBits2::eNone;
+        barrier.dstStageMask = vk::PipelineStageFlagBits2::eCopy;
+        barrier.dstAccessMask = vk::AccessFlagBits2::eTransferWrite;
+        barrier.newLayout = vk::ImageLayout::eTransferDstOptimal;
+        barrier.srcQueueFamilyIndex = vk::QueueFamilyIgnored;
+        barrier.dstQueueFamilyIndex = vk::QueueFamilyIgnored;
+        barrier.image = image->GetImage();
+        barrier.subresourceRange = {vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1};
+
+        i++;
+    }
+    buffer.Flush();
 
     vk::DependencyInfo dependencyInfo{};
-    dependencyInfo.imageMemoryBarrierCount = 1;
-    dependencyInfo.pImageMemoryBarriers = &barrier;
+    dependencyInfo.imageMemoryBarrierCount = static_cast<u32>(barriers.size());
+    dependencyInfo.pImageMemoryBarriers = barriers.data();
 
     cmdBuf.pipelineBarrier2(&dependencyInfo);
 
-    vk::BufferImageCopy region{};
-    region.bufferOffset = 0;
-    region.bufferRowLength = 0;
-    region.bufferImageHeight = 0;
-    region.imageSubresource = {vk::ImageAspectFlagBits::eColor, 0, 0, 1};
-    region.imageOffset = vk::Offset3D{0, 0, 0};
-    region.imageExtent = image->GetExtent();
+    for (u32 i = 0; const auto& upload : Uploads)
+    {
+        VulkanImage* image = images[i];
+        if (!image)
+        {
+            i++;
+            continue;
+        }
 
-    cmdBuf.copyBufferToImage(buffer.GetBuffer(), image->GetImage(), vk::ImageLayout::eTransferDstOptimal, 1, &region);
+        vk::BufferImageCopy region{};
+        region.bufferOffset = offsets[i] + upload.Region.Offset.X * Util::FormatTexelSize(upload.DataFormat);
+        region.bufferRowLength = upload.ImageRowLength;
+        region.bufferImageHeight = 0;
+        region.imageSubresource = {vk::ImageAspectFlagBits::eColor, 0, 0, 1};
+        region.imageOffset = Util::AugmentOffset(Util::ToVulkanOffset(upload.Region.Offset));
+        region.imageExtent = Util::AugmentExtent(Util::ToVulkanExtent(upload.Region.Size));
 
-    barrier.srcStageMask = vk::PipelineStageFlagBits2::eCopy;
-    barrier.srcAccessMask = vk::AccessFlagBits2::eTransferWrite;
-    barrier.dstStageMask = vk::PipelineStageFlagBits2::eNone;
-    barrier.dstAccessMask = vk::AccessFlagBits2::eNone;
-    barrier.oldLayout = vk::ImageLayout::eTransferDstOptimal;
-    barrier.newLayout = vk::ImageLayout::eShaderReadOnlyOptimal;
+        cmdBuf.copyBufferToImage(buffer.GetBuffer(), image->GetImage(), vk::ImageLayout::eTransferDstOptimal, 1, &region);
+        i++;
+    }
+
+    for (auto& barrier : barriers)
+    {
+        barrier.srcStageMask = vk::PipelineStageFlagBits2::eCopy;
+        barrier.srcAccessMask = vk::AccessFlagBits2::eTransferWrite;
+        barrier.dstStageMask = vk::PipelineStageFlagBits2::eNone;
+        barrier.dstAccessMask = vk::AccessFlagBits2::eNone;
+        barrier.oldLayout = vk::ImageLayout::eTransferDstOptimal;
+        barrier.newLayout = vk::ImageLayout::eShaderReadOnlyOptimal;
+    }
 
     cmdBuf.pipelineBarrier2(&dependencyInfo);
 
@@ -456,9 +529,20 @@ void VulkanCore::BufferDestroy(const BufferHandle Buffer)
     BufferManager->DestroyBuffer(Buffer, CurrentFrame);
 }
 
-RenderResult VulkanCore::BufferWriteRange(const BufferRange& Range, void* Data, BufferUploadMode Mode) { return RenderResult::InternalError; }
+RenderResult VulkanCore::BufferWriteRange(const BufferRange& Range, const ByteView Data, const BufferUploadMode Mode)
+{
+    return BufferManager->WriteBufferRange(Range, Data, Mode);
+}
 
-RenderResult VulkanCore::BufferIsReady(BufferHandle Handle) { return RenderResult::InternalError; }
+RenderResult VulkanCore::BufferIsReady(BufferHandle Handle)
+{
+    return RenderResult::InternalError; // Not implemented
+}
+
+ResultValue<DeviceAddress> VulkanCore::BufferGetDeviceAddress(const BufferHandle Handle)
+{
+    return BufferManager->GetBufferDeviceAddress(Handle, CurrentFrame);
+}
 
 const VulkanPipeline* VulkanCore::FindPipeline(PipelineHandle Pipeline)
 {
@@ -824,6 +908,11 @@ void VulkanCore::Teardown()
 
         if (Allocator)
         {
+#if 0
+            char* statsStr{nullptr};
+            vmaBuildStatsString(Allocator, &statsStr, false);
+            CRVM_LOG(VulkanLogger, kInfo, "VMA Stats: {}", statsStr);
+#endif
             vmaDestroyAllocator(Allocator);
             Allocator = nullptr;
         }

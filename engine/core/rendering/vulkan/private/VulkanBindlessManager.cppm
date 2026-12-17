@@ -201,8 +201,8 @@ ResultValue<VulkanBindlessManager> VulkanBindlessManager::Create(VulkanCore* Cor
         manager.BindlessSlotAlloc.emplace_back(SlotAllocator(bindlessCounts[static_cast<u32>(desc.Type)]));
     }
 
-    RenderResult err = manager.CreateSamplerDescriptors();
-    if (err != RenderResult::Success) return ResultError(err);
+    if (const RenderResult res = manager.CreateSamplerDescriptors(); res != RenderResult::Success)
+        return ResultError(res);
 
     return manager;
 }
@@ -301,7 +301,7 @@ u32 VulkanBindlessManager::GetBindlessSamplerIndex(SamplerPreset Sampler)
     return kInvalidIndex;
 }
 
-void VulkanBindlessManager::NotifyFrameCompleted(u32 FrameIndex)
+void VulkanBindlessManager::NotifyFrameCompleted(const u32 FrameIndex)
 {
     FlushPendingDestruction(FrameIndex);
 
@@ -354,12 +354,12 @@ RenderResult VulkanBindlessManager::CreateSamplerDescriptors()
     info.minLod = 0;
     info.maxLod = vk::LodClampNone;
 
-    auto makeSampler = [&](SamplerPreset Preset, Shader::BindlessResourceType ResType) -> RenderResult {
-        auto res = device.createSampler(info);
+    auto makeSampler = [&](const SamplerPreset Preset, Shader::BindlessResourceType ResType) -> RenderResult {
+        const auto res = device.createSampler(info);
         CRVM_LOG_RETURN_IF(!res.has_value(), RenderResult::InitializationFailed, VulkanLogger, kError, "Failed to create sampler preset");
-        u32 slot = BindlessSlotAlloc[static_cast<u32>(ResType)].Acquire();
+        const u32 slot = BindlessSlotAlloc[static_cast<u32>(ResType)].Acquire();
         CRVM_ASSERT(slot != kInvalidIndex);
-        auto [it, success] = Samplers.try_emplace(Preset, eastl::move(res.value));
+        auto [it, success] = Samplers.try_emplace(Preset, SamplerEntry{res.value, slot});
         CRVM_LOG_RETURN_IF(!success, RenderResult::InitializationFailed, VulkanLogger, kError, "Failed to create sampler preset");
 
         PendingWrite& write = PendingDescriptorWrites.emplace_back();
@@ -422,7 +422,7 @@ void VulkanBindlessManager::FlushPendingDestruction(const u32 FrameIndex)
     {
         if (!Images.contains(handle)) continue;
 
-        auto it = Images.find(handle);
+        const auto it = Images.find(handle);
 
         ImageEntry& entry = it->second;
 
@@ -438,6 +438,7 @@ void VulkanBindlessManager::FlushPendingDestruction(const u32 FrameIndex)
 
         Images.erase(it);
     }
+    ImagesToDestroy.clear();
 }
 
 VulkanBindlessManager::BindlessSlot VulkanBindlessManager::RegisterTexture(
@@ -489,7 +490,7 @@ void VulkanBindlessManager::SlotAllocator::Release(u32 Slot, const u32 FrameInde
 void VulkanBindlessManager::SlotAllocator::NotifyFrameCompleted(const u32 FrameIndex)
 {
     CRVM_ASSERT(FrameIndex < kMaxFramesInFlight);
-    for (u32 index: FramePending[FrameIndex])
+    for (u32 index : FramePending[FrameIndex])
     {
         const u32 next = Head;
         Head = index;
