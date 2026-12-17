@@ -1,4 +1,0 @@
-
-add_executable(CorvoriumTestApp TestApp.cpp)
-target_link_libraries(CorvoriumTestApp PRIVATE CorvoriumEngine)
-corvorium_stage_runtime(CorvoriumTestApp)

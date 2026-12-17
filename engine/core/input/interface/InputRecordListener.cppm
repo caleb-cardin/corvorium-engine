@@ -6,6 +6,8 @@ export module InputRecordListener;
 export import InputTypes;
 namespace Corvorium::Input {
 
+export using InputRecordProcessFn = void(*)(f32 DeltaTime);
+
 export class CRVM_API IInputRecordListener {
 public:
     virtual ~IInputRecordListener() = default;

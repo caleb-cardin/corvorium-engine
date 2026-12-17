@@ -1,6 +1,6 @@
 // Copyright © 2026 Caleb Cardin. All rights reserved.
 module;
-
+#include "CorvoriumApi.h"
 #include "EASTL/unique_ptr.h"
 #include "shaders/SharedDef.h"
 export module Rendering:CommandBuffer;
@@ -14,7 +14,7 @@ class VulkanCore;
 
 struct CommandBufferImpl;
 
-export class CommandBuffer {
+export class CRVM_API CommandBuffer {
 public:
     CommandBuffer() = delete;
     CommandBuffer(const CommandBuffer&) = delete;

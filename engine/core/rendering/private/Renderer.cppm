@@ -27,7 +27,10 @@ eastl::unique_ptr<IRenderCore> IRenderCore::Create(RenderingAPI Api)
     return nullptr;
 }
 
-Renderer::Renderer(RenderingAPI Api, Event::GlobalEventBus* InEventHandler, const eastl::vector<eastl::string>& ShaderIncludePaths)
+Renderer::Renderer() = default;
+Renderer::~Renderer() = default;
+
+void Renderer::Initialize(const RenderingAPI Api, Event::GlobalEventBus* InEventHandler, const eastl::vector<eastl::string>& ShaderIncludePaths)
 {
     CRVM_ASSERT(InEventHandler);
 
@@ -64,6 +67,4 @@ Renderer::Renderer(RenderingAPI Api, Event::GlobalEventBus* InEventHandler, cons
         RenderCore.get());
 }
 
-Renderer::~Renderer()
-{}
 }

@@ -18,8 +18,13 @@ function(corvorium_stage_runtime TARGET)
 
     if (MSVC)
         add_custom_command(TARGET ${TARGET} POST_BUILD
-                COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                COMMAND ${CMAKE_COMMAND} -E
+                $<IF:$<CONFIG:Debug,RelWithDebInfo>,copy_if_different,true>
                 $<TARGET_PDB_FILE:CorvoriumEngine> $<TARGET_FILE_DIR:${TARGET}>
+                VERBATIM)
+        add_custom_command(TARGET ${TARGET} POST_BUILD
+                COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                $<TARGET_FILE_DIR:mimalloc>/mimalloc-redirect.dll $<TARGET_FILE_DIR:${TARGET}>
                 VERBATIM)
     endif ()
 endfunction()

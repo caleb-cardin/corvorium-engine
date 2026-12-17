@@ -17,8 +17,10 @@ import Event;
 namespace Corvorium::Rendering {
 export class CRVM_API Renderer {
 public:
-    Renderer(RenderingAPI Api, Event::GlobalEventBus* InEventHandler, const eastl::vector<eastl::string>& ShaderIncludePaths);
+    Renderer();
     ~Renderer();
+
+    void Initialize(RenderingAPI Api, Event::GlobalEventBus* InEventHandler, const eastl::vector<eastl::string>& ShaderIncludePaths);
 
     [[nodiscard]] IRenderCore* GetCore() const {return RenderCore.get();}
 

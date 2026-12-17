@@ -1,5 +1,6 @@
 // Copyright © 2026 Caleb Cardin. All rights reserved.
 module;
+#include "CorvoriumApi.h"
 #include "common/Assert.hpp"
 
 #include "shaders/SharedDef.h"
@@ -12,7 +13,7 @@ import :RenderCore;
 
 namespace Corvorium::Rendering {
 export template<BufferType Type>
-class Buffer {
+class CRVM_API Buffer {
     friend class Renderer;
 public:
     static constexpr bool WriteAllowed = (Type == BufferType::GPU || Type == BufferType::Dynamic);

@@ -1,6 +1,6 @@
 // Copyright © 2026 Caleb Cardin. All rights reserved.
 module;
-
+#include "CorvoriumApi.h"
 #include "common/Assert.hpp"
 #include "EASTL/array.h"
 #include "EASTL/functional.h"
@@ -20,7 +20,7 @@ export enum class GlobalEventCategory : u8 {
 
 export class GlobalEventBus;
 
-export class EventRegisterTag {
+export class CRVM_API EventRegisterTag {
 public:
     EventRegisterTag() = default;
 
@@ -45,7 +45,7 @@ private:
     u64 Category: 8;
 };
 
-class GlobalEventBus {
+class CRVM_API GlobalEventBus {
     using Callback = eastl::function<bool(const void*, void*)>;
 
     struct EventCallbackVector {

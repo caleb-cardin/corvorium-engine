@@ -481,17 +481,17 @@ vk::Result VulkanSwapchain::InitializeCommandList(const u32 Frame)
 
     // Current ColorImage: Undefined -> ColorAttachmentOptimal
     eastl::array<vk::ImageMemoryBarrier2, 2> beginBarriers{};
-    vk::ImageMemoryBarrier2& imgBarrier = beginBarriers[0];
-    imgBarrier.srcStageMask = vk::PipelineStageFlagBits2::eColorAttachmentOutput;
-    imgBarrier.srcAccessMask = vk::AccessFlagBits2::eNone;
-    imgBarrier.dstStageMask = vk::PipelineStageFlagBits2::eColorAttachmentOutput;
-    imgBarrier.dstAccessMask = vk::AccessFlagBits2::eColorAttachmentWrite;
-    imgBarrier.oldLayout = vk::ImageLayout::eUndefined;
-    imgBarrier.newLayout = vk::ImageLayout::eColorAttachmentOptimal;
-    imgBarrier.srcQueueFamilyIndex = vk::QueueFamilyIgnored;
-    imgBarrier.dstQueueFamilyIndex = vk::QueueFamilyIgnored;
-    imgBarrier.image = GetColorImage(Frame);
-    imgBarrier.subresourceRange = vk::ImageSubresourceRange{
+    vk::ImageMemoryBarrier2& colorBarrier = beginBarriers[0];
+    colorBarrier.srcStageMask = vk::PipelineStageFlagBits2::eColorAttachmentOutput;
+    colorBarrier.srcAccessMask = vk::AccessFlagBits2::eNone;
+    colorBarrier.dstStageMask = vk::PipelineStageFlagBits2::eColorAttachmentOutput;
+    colorBarrier.dstAccessMask = vk::AccessFlagBits2::eColorAttachmentWrite;
+    colorBarrier.oldLayout = vk::ImageLayout::eUndefined;
+    colorBarrier.newLayout = vk::ImageLayout::eColorAttachmentOptimal;
+    colorBarrier.srcQueueFamilyIndex = vk::QueueFamilyIgnored;
+    colorBarrier.dstQueueFamilyIndex = vk::QueueFamilyIgnored;
+    colorBarrier.image = GetColorImage(Frame);
+    colorBarrier.subresourceRange = vk::ImageSubresourceRange{
         vk::ImageAspectFlagBits::eColor,
         0u,
         1u,
@@ -522,6 +522,14 @@ vk::Result VulkanSwapchain::InitializeCommandList(const u32 Frame)
     beginDep.pImageMemoryBarriers = beginBarriers.data();
 
     cbBegin.pipelineBarrier2(beginDep);
+
+    vk::RenderingAttachmentInfo colorAttachment;
+    vk::RenderingAttachmentInfo depthAttachment;
+    vk::RenderingInfo clearPass;
+    FillRenderingInfo(colorAttachment, depthAttachment, clearPass, RenderBeginOp::Clear);
+
+    cbBegin.beginRendering(&clearPass);
+    cbBegin.endRendering();
 
     auto endResult = cbBegin.end();
     CRVM_LOG_RETURN_IF(endResult != vk::Result::eSuccess, res, VulkanLogger, kError, "Failed to initialize swapchain commands.");

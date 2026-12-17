@@ -16,6 +16,6 @@ target_sources(CorvoriumEngine
 
 target_include_directories(CorvoriumEngine PUBLIC ./include PRIVATE ./private)
 
-target_link_libraries(CorvoriumEngine PRIVATE
-        spdlog::spdlog
+target_link_libraries(CorvoriumEngine PUBLIC
+        spdlog::spdlog # TODO: spdlog causing problems using the logger macros in the Editor. Logging should be reworked.
         EASTL)

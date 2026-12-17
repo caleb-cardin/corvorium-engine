@@ -29,4 +29,4 @@ set(CORVORIUM_RESOURCES_DIR "${CMAKE_CURRENT_SOURCE_DIR}/resources")
 set(CORVORIUM_ENGINE_SHADER_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/engine/core/rendering/shader/include")
 
 add_subdirectory(engine)
-add_subdirectory(test/testApp)
+add_subdirectory(editor)

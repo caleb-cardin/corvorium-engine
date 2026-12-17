@@ -1,10 +1,10 @@
 // Copyright © 2026 Caleb Cardin. All rights reserved.
 module;
-#include "CorvoriumApi.h"
+
 export module UI:Panel;
 
 namespace Corvorium::UI {
-export class CRVM_API Panel {
+export class Panel {
 protected:
     Panel() = default;
 public:

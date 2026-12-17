@@ -39,8 +39,9 @@ public:
     [[nodiscard]] bool ShouldClose() const { return glfwWindowShouldClose(pWindow); }
 
     [[nodiscard]] void* GetWindowRaw() const { return pWindow; }
+    [[nodiscard]] WindowId GetWindowId() const { return CallbackData.WindowIndex; }
 
-    [[nodiscard]] void GetFramebufferSize(u32& Width, u32& Height) const
+    void GetFramebufferSize(u32& Width, u32& Height) const
     {
         i32 iWidth, iHeight;
         glfwGetFramebufferSize(pWindow, &iWidth, &iHeight);
@@ -65,7 +66,5 @@ private:
     };
 
     void Initialize(const WindowCreateParams& Params);
-
-    void SetupWindow(u32 Width, u32 Height, const char* Title);
 };
 }

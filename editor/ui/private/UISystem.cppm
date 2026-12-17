@@ -12,25 +12,33 @@ import WindowEvents;
 
 namespace Corvorium::UI {
 
-UISystem::UISystem(Event::GlobalEventBus* EventHandler, Windowing::WindowSystem* WindowSystem, Rendering::Renderer* Renderer)
-    : upWindowBackend{eastl::make_unique<WindowBackend>(WindowSystem)}
-    , upRenderBackend{eastl::make_unique<RenderBackend>(Renderer)}
+UISystem::UISystem() = default;
+UISystem::~UISystem() = default;
+
+UISystem::UISystem(UISystem&&) noexcept = default;
+
+UISystem& UISystem::operator=(UISystem&&) noexcept = default;
+
+void UISystem::Initialize(Event::GlobalEventBus* InEventHandler, Windowing::WindowSystem* WindowSystem, Rendering::Renderer* Renderer)
 {
-    EventHandler->Subscribe<Windowing::WindowCloseEvent>(
-        [](const Windowing::WindowCloseEvent& Event, void* UserData)-> bool {
-            return static_cast<UISystem*>(UserData)->OnWindowClosed(Event);
-        },
-        Event::GlobalEventCategory::First,
-        this
-    );
-    EventHandler->Subscribe<Windowing::WindowFocusEvent>(
+    upWindowBackend = eastl::make_unique<WindowBackend>(WindowSystem);
+    upRenderBackend = eastl::make_unique<RenderBackend>(Renderer);
+
+    InEventHandler->Subscribe<Windowing::WindowCloseEvent>(
+    [](const Windowing::WindowCloseEvent& Event, void* UserData)-> bool {
+        return static_cast<UISystem*>(UserData)->OnWindowClosed(Event);
+    },
+    Event::GlobalEventCategory::First,
+    this
+);
+    InEventHandler->Subscribe<Windowing::WindowFocusEvent>(
         [](const Windowing::WindowFocusEvent& Event, void* UserData)-> bool {
             return static_cast<UISystem*>(UserData)->OnWindowFocused(Event);
         },
         Event::GlobalEventCategory::First,
         this
     );
-    EventHandler->Subscribe<Windowing::WindowCursorEnterEvent>(
+    InEventHandler->Subscribe<Windowing::WindowCursorEnterEvent>(
         [](const Windowing::WindowCursorEnterEvent& Event, void* UserData)-> bool {
             return static_cast<UISystem*>(UserData)->OnCursorEntered(Event);
         },
@@ -38,12 +46,6 @@ UISystem::UISystem(Event::GlobalEventBus* EventHandler, Windowing::WindowSystem*
         this
     );
 }
-
-UISystem::~UISystem() = default;
-
-UISystem::UISystem(UISystem&&) noexcept = default;
-
-UISystem& UISystem::operator=(UISystem&&) noexcept = default;
 
 void UISystem::InitializeWindow(const Windowing::WindowId Window)
 {
@@ -60,19 +62,15 @@ void UISystem::InitializeWindow(const Windowing::WindowId Window)
 void UISystem::NewFrame(const f32 DeltaTime) const
 {
     upWindowBackend->NewFrame(DeltaTime);
-}
-
-void UISystem::Draw() const
-{
     for (const auto& windowUi : WindowUIs)
     {
         windowUi->Draw();
     }
 }
 
-void UISystem::Render() const
+void UISystem::Render(const Windowing::WindowId Window) const
 {
-    upRenderBackend->Render();
+    upRenderBackend->Render(Window);
 }
 
 void UISystem::Deliver(const eastl::span<const Input::InputRecord> Records)

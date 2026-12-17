@@ -1,6 +1,6 @@
 // Copyright © 2026 Caleb Cardin. All rights reserved.
 module;
-
+#include "CorvoriumApi.h"
 #include "shaders/SharedDef.h"
 #include "EASTL/span.h"
 
@@ -12,7 +12,7 @@ namespace Corvorium::Rendering {
 class IRenderCore;
 
 export template<typename T, BufferType Type>
-class Array {
+class CRVM_API Array {
     friend class Renderer;
 
 public:

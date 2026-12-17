@@ -24,7 +24,7 @@ void InputSystem::Initialize(Event::GlobalEventBus* EventBus)
     this);
 }
 
-void InputSystem::Update()
+void InputSystem::PollInput()
 {
     eastl::swap(Published, Pending);
     Pending.clear();

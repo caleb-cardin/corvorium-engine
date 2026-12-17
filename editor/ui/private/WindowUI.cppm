@@ -3,7 +3,6 @@ module;
 #include "common/Assert.hpp"
 
 #include "imgui.h"
-#include "imgui_internal.h"
 module UI:WindowUIImpl;
 import :WindowUI;
 
@@ -12,6 +11,7 @@ void WindowUI::Draw()
 {
     CRVM_ASSERT(pContext);
     ImGui::SetCurrentContext(pContext);
+    ImGui::NewFrame();
 
     ImGui::ShowDemoWindow();
 }

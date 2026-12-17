@@ -61,9 +61,17 @@ void WindowSystem::PollEvents()
     }
 }
 
+void WindowSystem::GetAllWindows(WindowVector& OutWindows) const
+{
+    for (const auto& opt : WindowArray)
+    {
+        if (opt.has_value()) OutWindows.emplace_back(opt.value().GetWindowId());
+    }
+}
+
 Size2Du WindowSystem::GetWindowSize(const WindowId Window) const
 {
-    CRVM_ASSERT(Window >= 0 && Window < kMaxWindows);
+    CRVM_ASSERT(Window < kMaxWindows);
     CRVM_LOG_RETURN_IF(!WindowArray[Window].has_value(), {}, WindowLogger, kError, "Window not found");
 
     GLFWwindow* window = WindowArray[Window].value().pWindow;

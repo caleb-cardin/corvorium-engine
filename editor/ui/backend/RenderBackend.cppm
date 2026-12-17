@@ -17,6 +17,8 @@ import Windowing;
 import Primitives;
 import Logging;
 
+// Note: Functionality adapted from imgui/backends/imgui_impl_vulkan.cpp
+
 namespace Corvorium::UI {
 static_assert(sizeof(Shader::UIVertex) == sizeof(ImDrawVert));
 
@@ -33,7 +35,8 @@ static constexpr ImTextureID ImageToID(const Rendering::ImageHandle Handle)
 
 static constexpr Rendering::ImageHandle IDToImage(const ImTextureID Id)
 {
-    return eastl::bit_cast<Rendering::ImageHandle>(Id);
+    const Rendering::ImageHandle handle = eastl::bit_cast<Rendering::ImageHandle>(Id);
+    return handle;
 }
 
 struct RenderBackendData {
@@ -53,7 +56,7 @@ public:
 
     bool InitializeWindow(Windowing::WindowId Window, ImGuiContext* Context);
     void TeardownWindow(Windowing::WindowId Window);
-    void Render();
+    void Render(Windowing::WindowId Window);
 
 private:
     using ContextMapType = eastl::vector_map<Windowing::WindowId, eastl::unique_ptr<RenderBackendData>>;
@@ -133,136 +136,134 @@ void RenderBackend::TeardownWindow(const Windowing::WindowId Window)
     ContextMap.erase(Window);
 }
 
-void RenderBackend::Render()
+void RenderBackend::Render(const Windowing::WindowId Window)
 {
     CRVM_ASSERT(pRenderer);
+    if (!ContextMap.contains(Window)) return;
 
-    for (const auto& kv: ContextMap)
+    RenderBackendData* bd = ContextMap.find(Window)->second.get();
+    ImGui::SetCurrentContext(bd->Context);
+    ImGui::Render();
+
+    ImDrawData* drawData = ImGui::GetDrawData();
+    UpdateTextures(drawData);
+
+    if (drawData->TotalVtxCount == 0 || drawData->TotalIdxCount == 0) return;
+
+    // Index/Vertex Buffer setup
+    if (bd->VertexArray.GetSize() == 0)
     {
-        RenderBackendData* bd = kv.second.get();
-        ImGui::SetCurrentContext(bd->Context);
-        ImGui::Render();
-
-        ImDrawData* drawData = ImGui::GetDrawData();
-        UpdateTextures(drawData);
-
-        // Note: Adapted from imgui/backends/imgui_impl_vulkan.cpp
-
-        if (drawData->TotalVtxCount == 0 || drawData->TotalIdxCount == 0) continue;
-
-        // Index/Vertex Buffer setup
-        if (bd->VertexArray.GetSize() == 0)
-        {
-            Rendering::ArrayCreateParams params{};
-            params.Usage = Rendering::BufferUsage::ShaderResource;
-            params.Count = drawData->TotalVtxCount;
-            bd->VertexArray = pRenderer->NewArray<Shader::UIVertex, Rendering::BufferType::Dynamic>(params);
-        }
-        else if (bd->VertexArray.GetSize() < static_cast<u64>(drawData->TotalVtxCount))
-        {
-            bd->VertexArray.Resize(static_cast<u64>(drawData->TotalVtxCount));
-        }
-
-        if (bd->IndexArray.GetSize() == 0)
-        {
-            Rendering::ArrayCreateParams params{};
-            params.Usage = Rendering::BufferUsage::Index;
-            params.Count = drawData->TotalIdxCount;
-            bd->IndexArray = pRenderer->NewArray<ImDrawIdx, Rendering::BufferType::Dynamic>(params);
-        }
-        else if (bd->IndexArray.GetSize() < static_cast<u64>(drawData->TotalIdxCount))
-        {
-            bd->IndexArray.Resize(drawData->TotalIdxCount);
-        }
-
-        u32 vertexWriteAt = 0;
-        u32 indexWriteAt = 0;
-        u32 drawParamCount = 0;
-        for (const ImDrawList* list: drawData->CmdLists)
-        {
-            auto* pVertex = reinterpret_cast<Shader::UIVertex*>(list->VtxBuffer.Data);
-            bd->VertexArray.Write(eastl::span{pVertex, static_cast<u32>(list->VtxBuffer.Size)},
-                                  vertexWriteAt,
-                                  Rendering::BufferUploadMode::Immediate);
-
-            bd->IndexArray.Write(eastl::span{list->IdxBuffer.Data, static_cast<u32>(list->IdxBuffer.Size)},
-                                 indexWriteAt,
-                                 Rendering::BufferUploadMode::Immediate);
-
-            vertexWriteAt += list->VtxBuffer.Size;
-            indexWriteAt += list->IdxBuffer.Size;
-            drawParamCount += list->CmdBuffer.Size;
-        }
-
-        bd->DrawParams.Resize(drawParamCount);
-
-        // Record draw commands
-        Rendering::IRenderCore* renderCore = pRenderer->GetCore();
-        const auto fbSize = Size2Du{
-            static_cast<u32>(drawData->DisplaySize.x * drawData->FramebufferScale.x + 0.5f),
-            static_cast<u32>(drawData->DisplaySize.y * drawData->FramebufferScale.y + 0.5f)
-        };
-        const ImVec2 clipOffset = drawData->DisplayPos;
-        const ImVec2 clipScale = drawData->FramebufferScale;
-
-        auto cmdBufferRes = renderCore->AllocateCommandBuffer(bd->WindowId, 10'000);
-        CRVM_ASSERT(cmdBufferRes.has_value());
-        Rendering::CommandBuffer& cmdBuffer = cmdBufferRes.value();
-        if (!cmdBuffer.Begin()) continue;
-        cmdBuffer.BeginRendering(Rendering::RenderBeginOp::Load);
-
-        cmdBuffer.BindGraphicsPipeline(UIPipeline);
-        cmdBuffer.BindIndexBuffer(bd->IndexArray.GetHandle(), Rendering::IndexBufferType::u16);
-
-        // Update transform
-        const Size2Df scale{2.f / drawData->DisplaySize.x, 2.f / drawData->DisplaySize.y};
-        const Size2Df translate{-1 - drawData->DisplayPos.x * scale.X, -1 - drawData->DisplayPos.y * scale.Y};
-
-        eastl::vector<Shader::UIShaderDrawParams> drawParamArray{};
-        drawParamArray.resize(drawParamCount);
-
-        u32 vertexOffset = 0;
-        u32 indexOffset = 0;
-        u32 drawParamOffset = 0;
-        for (const ImDrawList* list: drawData->CmdLists)
-        {
-            for (const ImDrawCmd& cmd: list->CmdBuffer)
-            {
-                auto& drawParams = drawParamArray[drawParamOffset];
-                drawParams.uScale = {scale.X, scale.Y};
-                drawParams.uTranslate = {translate.X, translate.Y};
-                drawParams.VertexBuffer = bd->VertexArray.Ptr(vertexOffset + cmd.VtxOffset);
-                auto accessorRes = renderCore->CreateAccessorData(IDToImage(cmd.GetTexID()), Rendering::SamplerPreset::LinearClamp);
-                drawParams.Tex = accessorRes.value();
-
-                cmdBuffer.PushDrawData(bd->DrawParams.Ptr(drawParamOffset).VoidCast());
-
-                ImVec2 clipMin{(cmd.ClipRect.x - clipOffset.x) * clipScale.x, (cmd.ClipRect.y - clipOffset.y) * clipScale.y};
-                ImVec2 clipMax{(cmd.ClipRect.z - clipOffset.x) * clipScale.x, (cmd.ClipRect.w - clipOffset.y) * clipScale.y};
-
-                clipMin.x = eastl::max(clipMin.x, 0.f);
-                clipMin.y = eastl::max(clipMin.y, 0.f);
-                clipMax.x = eastl::min(clipMax.x, static_cast<f32>(fbSize.X));
-                clipMax.y = eastl::min(clipMax.y, static_cast<f32>(fbSize.Y));
-                if (clipMax.x <= clipMin.x || clipMax.y <= clipMin.y)
-                    continue;
-
-                Rect2D scissor{};
-                scissor.Offset = {static_cast<i32>(clipMin.x), static_cast<i32>(clipMin.y)};
-                scissor.Size = {static_cast<u32>(clipMax.x - clipMin.x), static_cast<u32>(clipMax.y - clipMin.y)};
-
-                cmdBuffer.SetScissor(scissor);
-                cmdBuffer.DrawIndexed(cmd.ElemCount, indexOffset + cmd.IdxOffset);
-                drawParamOffset++;
-            }
-            vertexOffset += list->VtxBuffer.Size;
-            indexOffset += list->IdxBuffer.Size;
-        }
-        cmdBuffer.ResetScissor();
-        cmdBuffer.EndRendering();
-        if (!cmdBuffer.End()) continue;
-        bd->DrawParams.Write(drawParamArray, 0, Rendering::BufferUploadMode::Immediate);
+        Rendering::ArrayCreateParams params{};
+        params.Usage = Rendering::BufferUsage::ShaderResource;
+        params.Count = drawData->TotalVtxCount;
+        bd->VertexArray = pRenderer->NewArray<Shader::UIVertex, Rendering::BufferType::Dynamic>(params);
     }
+    else if (bd->VertexArray.GetSize() < static_cast<u64>(drawData->TotalVtxCount))
+    {
+        bd->VertexArray.Resize(static_cast<u64>(drawData->TotalVtxCount));
+    }
+
+    if (bd->IndexArray.GetSize() == 0)
+    {
+        Rendering::ArrayCreateParams params{};
+        params.Usage = Rendering::BufferUsage::Index;
+        params.Count = drawData->TotalIdxCount;
+        bd->IndexArray = pRenderer->NewArray<ImDrawIdx, Rendering::BufferType::Dynamic>(params);
+    }
+    else if (bd->IndexArray.GetSize() < static_cast<u64>(drawData->TotalIdxCount))
+    {
+        bd->IndexArray.Resize(drawData->TotalIdxCount);
+    }
+
+    u32 vertexWriteAt = 0;
+    u32 indexWriteAt = 0;
+    u32 drawParamCount = 0;
+    for (const ImDrawList* list: drawData->CmdLists)
+    {
+        auto* pVertex = reinterpret_cast<Shader::UIVertex*>(list->VtxBuffer.Data);
+        bd->VertexArray.Write(eastl::span{pVertex, static_cast<u32>(list->VtxBuffer.Size)},
+                              vertexWriteAt,
+                              Rendering::BufferUploadMode::Immediate);
+
+        bd->IndexArray.Write(eastl::span{list->IdxBuffer.Data, static_cast<u32>(list->IdxBuffer.Size)},
+                             indexWriteAt,
+                             Rendering::BufferUploadMode::Immediate);
+
+        vertexWriteAt += list->VtxBuffer.Size;
+        indexWriteAt += list->IdxBuffer.Size;
+        drawParamCount += list->CmdBuffer.Size;
+    }
+
+    bd->DrawParams.Resize(drawParamCount);
+
+    // Record draw commands
+    Rendering::IRenderCore* renderCore = pRenderer->GetCore();
+    const auto fbSize = Size2Du{
+        static_cast<u32>(drawData->DisplaySize.x * drawData->FramebufferScale.x + 0.5f),
+        static_cast<u32>(drawData->DisplaySize.y * drawData->FramebufferScale.y + 0.5f)
+    };
+    const ImVec2 clipOffset = drawData->DisplayPos;
+    const ImVec2 clipScale = drawData->FramebufferScale;
+
+    auto cmdBufferRes = renderCore->AllocateCommandBuffer(bd->WindowId, 10'000);
+    CRVM_ASSERT(cmdBufferRes.has_value());
+    Rendering::CommandBuffer& cmdBuffer = cmdBufferRes.value();
+    bool success = cmdBuffer.Begin();
+    CRVM_ASSERT(success);
+    cmdBuffer.BeginRendering(Rendering::RenderBeginOp::Load);
+
+    cmdBuffer.BindGraphicsPipeline(UIPipeline);
+    cmdBuffer.BindIndexBuffer(bd->IndexArray.GetHandle(), Rendering::IndexBufferType::u16);
+
+    // Update transform
+    const Size2Df scale{2.f / drawData->DisplaySize.x, 2.f / drawData->DisplaySize.y};
+    const Size2Df translate{-1 - drawData->DisplayPos.x * scale.X, -1 - drawData->DisplayPos.y * scale.Y};
+
+    eastl::vector<Shader::UIShaderDrawParams> drawParamArray{};
+    drawParamArray.resize(drawParamCount);
+
+    u32 vertexOffset = 0;
+    u32 indexOffset = 0;
+    u32 drawParamOffset = 0;
+    for (const ImDrawList* list: drawData->CmdLists)
+    {
+        for (const ImDrawCmd& cmd: list->CmdBuffer)
+        {
+            auto& drawParams = drawParamArray[drawParamOffset];
+            drawParams.uScale = {scale.X, scale.Y};
+            drawParams.uTranslate = {translate.X, translate.Y};
+            drawParams.VertexBuffer = bd->VertexArray.Ptr(vertexOffset + cmd.VtxOffset);
+            auto accessorRes = renderCore->CreateAccessorData(IDToImage(cmd.GetTexID()), Rendering::SamplerPreset::LinearClamp);
+            drawParams.Tex = accessorRes.value();
+
+            cmdBuffer.PushDrawData(bd->DrawParams.Ptr(drawParamOffset).VoidCast());
+
+            ImVec2 clipMin{(cmd.ClipRect.x - clipOffset.x) * clipScale.x, (cmd.ClipRect.y - clipOffset.y) * clipScale.y};
+            ImVec2 clipMax{(cmd.ClipRect.z - clipOffset.x) * clipScale.x, (cmd.ClipRect.w - clipOffset.y) * clipScale.y};
+
+            clipMin.x = eastl::max(clipMin.x, 0.f);
+            clipMin.y = eastl::max(clipMin.y, 0.f);
+            clipMax.x = eastl::min(clipMax.x, static_cast<f32>(fbSize.X));
+            clipMax.y = eastl::min(clipMax.y, static_cast<f32>(fbSize.Y));
+            if (clipMax.x <= clipMin.x || clipMax.y <= clipMin.y)
+                continue;
+
+            Rect2D scissor{};
+            scissor.Offset = {static_cast<i32>(clipMin.x), static_cast<i32>(clipMin.y)};
+            scissor.Size = {static_cast<u32>(clipMax.x - clipMin.x), static_cast<u32>(clipMax.y - clipMin.y)};
+
+            cmdBuffer.SetScissor(scissor);
+            cmdBuffer.DrawIndexed(cmd.ElemCount, indexOffset + cmd.IdxOffset);
+            drawParamOffset++;
+        }
+        vertexOffset += list->VtxBuffer.Size;
+        indexOffset += list->IdxBuffer.Size;
+    }
+    cmdBuffer.ResetScissor();
+    cmdBuffer.EndRendering();
+    success = cmdBuffer.End();
+    CRVM_ASSERT(success);
+    bd->DrawParams.Write(drawParamArray, 0, Rendering::BufferUploadMode::Immediate);
 }
 
 void RenderBackend::UpdateTextures(ImDrawData* DrawData)

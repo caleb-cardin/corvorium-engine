@@ -1,7 +1,5 @@
 // Copyright © 2026 Caleb Cardin. All rights reserved.
 module;
-#include "CorvoriumApi.h"
-
 #include "EASTL/span.h"
 #include "EASTL/unique_ptr.h"
 #include "EASTL/vector_map.h"
@@ -19,9 +17,9 @@ namespace Corvorium::UI {
 class WindowBackend;
 class RenderBackend;
 
-export class CRVM_API UISystem final : public Input::IInputRecordListener {
+export class UISystem final : public Input::IInputRecordListener {
 public:
-    UISystem(Event::GlobalEventBus* InEventHandler, Windowing::WindowSystem* WindowSystem, Rendering::Renderer* Renderer);
+    UISystem();
     ~UISystem() override;
 
     UISystem(const UISystem&) = delete;
@@ -30,11 +28,13 @@ public:
     UISystem(UISystem&&) noexcept;
     UISystem& operator=(UISystem&&) noexcept;
 
+    void Initialize(Event::GlobalEventBus* InEventHandler, Windowing::WindowSystem* WindowSystem, Rendering::Renderer* Renderer);
+
     void InitializeWindow(Windowing::WindowId Window);
 
     void NewFrame(f32 DeltaTime) const;
-    void Draw() const;
-    void Render() const;
+    void Render(Windowing::WindowId Window) const;
+    void EndFrame() const;
 
 private:
     // IInputRecordListener

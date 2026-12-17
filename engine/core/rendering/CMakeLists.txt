@@ -23,7 +23,7 @@ target_sources(CorvoriumEngine
         private/CommandBuffer.cppm
 )
 
-target_include_directories(CorvoriumEngine PRIVATE "${CORVORIUM_RESOURCES_DIR}/shaders/include")
-target_include_directories(CorvoriumEngine PRIVATE "${CORVORIUM_ENGINE_SHADER_INCLUDE_DIR}")
+target_include_directories(CorvoriumEngine PUBLIC "${CORVORIUM_RESOURCES_DIR}/shaders/include")
+target_include_directories(CorvoriumEngine PUBLIC "${CORVORIUM_ENGINE_SHADER_INCLUDE_DIR}")
 
 

@@ -27,7 +27,7 @@ else ()
 endif ()
 
 target_compile_definitions(CorvoriumEngine
-        PRIVATE
+        PUBLIC
         $<$<CONFIG:Debug>:CORVORIUM_DEBUG>
         $<$<CONFIG:Debug>:CORVORIUM_BUILD_MODE=2>
         $<$<CONFIG:RelWithDebInfo>:CORVORIUM_DEVELOPMENT>

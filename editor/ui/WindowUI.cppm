@@ -1,12 +1,10 @@
 // Copyright © 2026 Caleb Cardin. All rights reserved.
 module;
-#include "CorvoriumApi.h"
-
 #include "imgui.h"
 export module UI:WindowUI;
 
 namespace Corvorium::UI {
-export class CRVM_API WindowUI {
+export class WindowUI {
 public:
     WindowUI() = delete;
 

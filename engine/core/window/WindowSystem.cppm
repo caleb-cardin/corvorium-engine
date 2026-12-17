@@ -7,7 +7,6 @@ module;
 #include "EASTL/optional.h"
 #include "EASTL/set.h"
 
-#include "GLFW/glfw3.h"
 export module Windowing:System;
 import :Window;
 import Event;
@@ -17,9 +16,12 @@ import Primitives;
 
 namespace Corvorium::Windowing {
 
+export constexpr WindowId kMaxWindows = 16;
+export using WindowVector = eastl::fixed_vector<WindowId, kMaxWindows, false>;
+
 export class CRVM_API WindowSystem {
-    inline static constexpr WindowId kMaxWindows = 16;
 public:
+
     WindowSystem() = default;
     void Initialize(Input::IInputConsumer* InInputConsumer, Event::GlobalEventBus* EventHandler);
 
@@ -34,11 +36,13 @@ public:
 
     void PollEvents();
 
+    void GetAllWindows(WindowVector& OutWindows) const;
+
     [[nodiscard]] bool IsWindowClosed(const WindowId Window) { return !WindowArray[Window].has_value(); }
 
-    [[nodiscard]] Size2Du GetWindowSize(const WindowId Window) const;
-    [[nodiscard]] Size2Du GetWindowFrameSize(const WindowId Window) const;
-    [[nodiscard]] Size2Df GetWindowContentScale(const WindowId Window) const;
+    [[nodiscard]] Size2Du GetWindowSize(WindowId Window) const;
+    [[nodiscard]] Size2Du GetWindowFrameSize(WindowId Window) const;
+    [[nodiscard]] Size2Df GetWindowContentScale(WindowId Window) const;
 
     [[nodiscard]] eastl::optional<WindowId> NewWindow(u32 Width, u32 Height, const char* Title);
     void RemoveWindow(WindowId Window);

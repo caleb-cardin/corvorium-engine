@@ -320,8 +320,6 @@ void WindowBackend::NewFrame(const f32 DeltaTime)
             (size.X > 0) ? static_cast<f32>(fbSize.X) / io.DisplaySize.x : 1.0f,
             (size.Y > 0) ? static_cast<f32>(fbSize.Y) / io.DisplaySize.y : 1.0f
         };
-
-        ImGui::NewFrame();
     }
 }
 

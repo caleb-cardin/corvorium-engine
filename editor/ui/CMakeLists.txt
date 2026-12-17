@@ -1,10 +1,11 @@
-target_link_libraries(CorvoriumEngine
+target_link_libraries(CorvoriumEditor
         PRIVATE
+        EASTL
         imgui
+        glm
 )
 
-
-target_sources(CorvoriumEngine
+target_sources(CorvoriumEditor
         PUBLIC FILE_SET ui_interface TYPE CXX_MODULES FILES
         UI.cppm
         UISystem.cppm
