@@ -64,7 +64,7 @@ void UISystem::NewFrame(const f32 DeltaTime) const
     upWindowBackend->NewFrame(DeltaTime);
     for (const auto& windowUi : WindowUIs)
     {
-        windowUi->Draw();
+        windowUi->Build();
     }
 }
 

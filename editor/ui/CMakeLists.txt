@@ -8,9 +8,12 @@ target_link_libraries(CorvoriumEditor
 target_sources(CorvoriumEditor
         PUBLIC FILE_SET ui_interface TYPE CXX_MODULES FILES
         UI.cppm
+        Types.cppm
         UISystem.cppm
         WindowUI.cppm
-        interface/Panel.cppm
+
+        widgets/WidgetBase.cppm
+        widgets/TestWidget.cppm
 
         backend/WindowBackend.cppm
         backend/RenderBackend.cppm

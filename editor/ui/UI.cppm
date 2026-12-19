@@ -3,5 +3,4 @@ module;
 
 export module UI;
 export import :System;
-export import :Panel;
 
