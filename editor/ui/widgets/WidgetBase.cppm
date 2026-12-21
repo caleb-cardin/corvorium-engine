@@ -1,16 +1,12 @@
 // Copyright © 2026 Caleb Cardin. All rights reserved.
 module;
 #include "EASTL/atomic.h"
-#include "EASTL/span.h"
 #include "EASTL/string.h"
-#include "EASTL/type_traits.h"
 
 #include "imgui.h"
-#include "imgui_internal.h"
 export module UI:WidgetBase;
 import :Types;
-
-import std;
+import :WidgetInterfaces;
 
 namespace Corvorium::UI {
 
@@ -35,29 +31,37 @@ public:
     bool IsOpen() const {return Open;};
 
     virtual u32 GetID() const {return Id;};
-    virtual const char* GetIDString() const = 0;
+    const char* GetIDString() const {return StringId.c_str();};
 
     RegionLocation GetLastDockedRegion() const {return LastDockedRegion;}
     void SetLastDockedRegion(const RegionLocation Loc) {LastDockedRegion = Loc;};
 
 protected:
-    u32 Id{kInvalidId};
+    WidgetID Id{kInvalidId};
+    eastl::string StringId{};
     RegionLocation LastDockedRegion{};
     ImGuiWindowFlags OpenFlags{ImGuiWindowFlags_None};
     bool Open{true};
 
+    virtual void PreBuild() {}
     virtual void BuildContent() = 0;
+    virtual void PostBuild() {}
 
 private:
-    inline static eastl::atomic<u32> NextID{0};
+    inline static eastl::atomic<WidgetID> NextID{0};
 };
+
+template<typename T>
+concept WidgetType = eastl::is_base_of_v<WidgetBase, T>;
 
 void WidgetBase::Build()
 {
+    PreBuild();
     if (ImGui::Begin(GetIDString(), &Open, OpenFlags))
     {
         BuildContent();
     }
     ImGui::End();
+    PostBuild();
 }
 }

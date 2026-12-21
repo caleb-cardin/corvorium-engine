@@ -3,11 +3,13 @@ module;
 #include "common/Assert.hpp"
 
 #include "EASTL/unique_ptr.h"
+#include "EASTL/algorithm.h"
 
 #include "imgui.h"
 #include "imgui_internal.h"
 module UI:WindowUIImpl;
 import :WindowUI;
+import :ViewportWidget;
 
 namespace Corvorium::UI {
 static constexpr auto* kLeftRegionName = "Region.Left";
@@ -70,8 +72,9 @@ void WindowUI::Build()
     }
 }
 
-WindowUI::WindowUI(ImGuiContext* Context)
+WindowUI::WindowUI(const Windowing::WindowId Window, ImGuiContext* Context)
     : pContext{Context}
+    , WindowId{Window}
 {
     ImGui::SetCurrentContext(pContext);
     ImGuiIO& io = ImGui::GetIO();

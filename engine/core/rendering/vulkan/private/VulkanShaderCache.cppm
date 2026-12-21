@@ -118,6 +118,11 @@ void VulkanShaderCache::DestroyShader(const ShaderHandle Shader)
     auto it = HandleToShaderMap.find(Shader);
     Device.destroyShaderModule(it->second.Module);
     HandleToShaderMap.erase(it);
+
+    auto fileIt = eastl::find_if(FileToHandleMap.begin(), FileToHandleMap.end(), [Shader](const eastl::string_hash_map<ShaderHandle>::value_type& kv) {
+        return kv.second == Shader;
+    });
+    FileToHandleMap.erase(fileIt);
 }
 
 

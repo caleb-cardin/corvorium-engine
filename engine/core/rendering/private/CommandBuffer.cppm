@@ -39,9 +39,19 @@ void CommandBuffer::BeginRendering(RenderBeginOp BeginOp) const
     CB_CALL(BeginRendering, BeginOp);
 }
 
+void CommandBuffer::BeginRendering(const RenderTarget& Target, const RenderBeginOp BeginOp)
+{
+    CB_CALL(BeginRendering, Target, BeginOp);
+}
+
 void CommandBuffer::EndRendering() const
 {
     CB_CALL(EndRendering);
+}
+
+void CommandBuffer::EndRendering(const RenderTarget& Target)
+{
+    CB_CALL(EndRendering, Target);
 }
 
 void CommandBuffer::BindGraphicsPipeline(PipelineHandle Pipeline) const

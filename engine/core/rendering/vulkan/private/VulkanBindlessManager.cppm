@@ -259,10 +259,10 @@ ResultValue<ImageHandle> VulkanBindlessManager::CreateImage(const ImageCreatePar
     return handle;
 }
 
-void VulkanBindlessManager::DestroyImage(ImageHandle Image)
+void VulkanBindlessManager::DestroyImage(ImageHandle Image, const u32 CurrentFrame)
 {
     CRVM_LOG_RETURN_IF(!Images.contains(Image), /*void*/;, VulkanLogger, kError, "Attempting to destroy non-existant Image.");
-    ImagesToDestroy.emplace_back(Image);
+    ImagesToDestroy[CurrentFrame].emplace_back(Image);
 }
 
 VulkanImage* VulkanBindlessManager::GetImage(ImageHandle Image)
@@ -307,7 +307,7 @@ void VulkanBindlessManager::NotifyFrameCompleted(const u32 FrameIndex)
 
     for (auto& slotAlloc : BindlessSlotAlloc)
     {
-        slotAlloc.NotifyFrameCompleted(FrameIndex);
+        slotAlloc.NotifyFrameCompleted();
     }
 }
 
@@ -418,7 +418,7 @@ RenderResult VulkanBindlessManager::CreateSamplerDescriptors()
 
 void VulkanBindlessManager::FlushPendingDestruction(const u32 FrameIndex)
 {
-    for (const auto& handle : ImagesToDestroy)
+    for (const auto& handle : ImagesToDestroy[FrameIndex])
     {
         if (!Images.contains(handle)) continue;
 
@@ -429,16 +429,16 @@ void VulkanBindlessManager::FlushPendingDestruction(const u32 FrameIndex)
         if (entry.Sampled.Slot != kInvalidIndex)
         {
             auto& slots = BindlessSlotAlloc[static_cast<u32>(entry.SampledType)];
-            slots.Release(entry.Sampled.Slot, FrameIndex);
+            slots.Release(entry.Sampled.Slot);
         }
         if (entry.Storage.Slot != kInvalidIndex)
         {
-            BindlessSlotAlloc[static_cast<u32>(Shader::BindlessResourceType::StorageTexture2D)].Release(entry.Storage.Slot, FrameIndex);
+            BindlessSlotAlloc[static_cast<u32>(Shader::BindlessResourceType::StorageTexture2D)].Release(entry.Storage.Slot);
         }
 
         Images.erase(it);
     }
-    ImagesToDestroy.clear();
+    ImagesToDestroy[FrameIndex].clear();
 }
 
 VulkanBindlessManager::BindlessSlot VulkanBindlessManager::RegisterTexture(
@@ -478,24 +478,23 @@ u32 VulkanBindlessManager::SlotAllocator::Acquire()
     return slot;
 }
 
-void VulkanBindlessManager::SlotAllocator::Release(u32 Slot, const u32 FrameIndex)
+void VulkanBindlessManager::SlotAllocator::Release(u32 Slot)
 {
     if (Slot < Slots.size())
     {
         ++Slots[Slot].Gen;
-        FramePending[FrameIndex].emplace_back(Slot);
+        FramePending.emplace_back(Slot);
     }
 }
 
-void VulkanBindlessManager::SlotAllocator::NotifyFrameCompleted(const u32 FrameIndex)
+void VulkanBindlessManager::SlotAllocator::NotifyFrameCompleted()
 {
-    CRVM_ASSERT(FrameIndex < kMaxFramesInFlight);
-    for (u32 index : FramePending[FrameIndex])
+    for (const u32 index : FramePending)
     {
         const u32 next = Head;
         Head = index;
         Slots[Head].Next = next;
     }
-    FramePending[FrameIndex].clear();
+    FramePending.clear();
 }
 }

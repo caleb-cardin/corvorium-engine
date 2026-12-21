@@ -5,6 +5,7 @@ module;
 #include "shaders/SharedDef.h"
 export module Rendering:CommandBuffer;
 import :Types;
+import :RenderTarget;
 import Primitives;
 
 namespace Corvorium::Rendering {
@@ -24,7 +25,9 @@ public:
     ~CommandBuffer();
 
     [[nodiscard]] bool Begin() const;
+
     void BeginRendering(RenderBeginOp BeginOp) const;
+    void BeginRendering(const RenderTarget& Target, RenderBeginOp BeginOp);
 
     void BindGraphicsPipeline(PipelineHandle Pipeline) const;
     void BindIndexBuffer(BufferHandle IndexBuffer, IndexBufferType Type = IndexBufferType::u32) const;
@@ -38,6 +41,7 @@ public:
     void Draw(u32 Count) const;
 
     void EndRendering() const;
+    void EndRendering(const RenderTarget& Target);
     [[nodiscard]] bool End() const;
 
 private:

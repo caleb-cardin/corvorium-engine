@@ -12,11 +12,16 @@ target_sources(CorvoriumEditor
         UISystem.cppm
         WindowUI.cppm
 
+        interface/WidgetInterfaces.cppm
+
         widgets/WidgetBase.cppm
+        widgets/ViewportWidget.cppm
         widgets/TestWidget.cppm
 
         backend/WindowBackend.cppm
         backend/RenderBackend.cppm
+
+        private/Utils.cppm
 
         PRIVATE FILE_SET ui_impl TYPE CXX_MODULES FILES
         private/UISystem.cppm

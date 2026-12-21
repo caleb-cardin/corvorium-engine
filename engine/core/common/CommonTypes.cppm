@@ -31,12 +31,20 @@ public:
         return HandleType(NextHandle.fetch_add(1ull, eastl::internal::memory_order_relaxed_s{}));
     }
 
-    operator bool() const
+    explicit operator bool() const
     {
         return Handle != kInvalidHandle;
     }
 
-    auto operator<=>(const HandleType&) const = default;
+    bool operator==(const HandleType& Other) const
+    {
+        return Handle == Other.Handle;
+    }
+
+    bool operator<(const HandleType& Other) const
+    {
+        return Handle < Other.Handle;
+    }
 
     [[nodiscard]] u64 Get() const { return Handle; }
 

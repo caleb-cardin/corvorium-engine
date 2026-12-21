@@ -11,18 +11,14 @@ namespace Corvorium::UI {
 export class TestWidget final : public WidgetBase {
 public:
     TestWidget();
-    TestWidget(RegionLocation InitialLocation);
+    explicit TestWidget(RegionLocation InitialLocation);
 
-    const char* GetIDString() const override {return StringId.c_str();};
 
 protected:
     static constexpr auto kDefaultRegion{RegionLocation::Right};
-    static constexpr auto kClassName{"Test Widget"};
 
     void BuildContent() override;
 
-private:
-    eastl::string StringId{};
 };
 
 TestWidget::TestWidget()

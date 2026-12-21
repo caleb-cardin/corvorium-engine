@@ -3,4 +3,7 @@ module;
 
 export module UI;
 export import :System;
+export import :Types;
+export import :WindowUI;
+export import :ViewportWidget;
 

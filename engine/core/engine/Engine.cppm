@@ -38,6 +38,7 @@ public:
     Windowing::WindowSystem& Windows() const;
     Rendering::Renderer& Render() const;
 
+    bool IsWindowActive(const Windowing::WindowId Window) const {return eastl::find(ActiveWindows.begin(), ActiveWindows.end(), Window) != ActiveWindows.end();}
     const Windowing::WindowVector& GetActiveWindows() const {return ActiveWindows;}
 
 private:

@@ -11,6 +11,11 @@ struct Size2D {
     using Type = T;
     T X{0};
     T Y{0};
+
+    constexpr bool operator==(const Size2D<T>& Other)
+    {
+        return X == Other.X && Y == Other.Y;
+    }
 };
 
 export using Size2Du = Size2D<u32>;
@@ -31,6 +36,11 @@ struct Size3D {
     T X{0};
     T Y{0};
     T Z{0};
+
+    constexpr bool operator==(const Size3D<T>& Other)
+    {
+        return X == Other.X && Y == Other.Y && Z == Other.Z;
+    }
 };
 
 export using Size3Du = Size3D<u32>;

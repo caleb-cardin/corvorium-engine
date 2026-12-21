@@ -34,7 +34,8 @@ public:
 
     void NewFrame(f32 DeltaTime) const;
     void Render(Windowing::WindowId Window) const;
-    void EndFrame() const;
+
+    WindowUI* GetWindowUI(Windowing::WindowId Window);
 
 private:
     // IInputRecordListener
@@ -46,7 +47,7 @@ private:
     eastl::unique_ptr<WindowBackend> upWindowBackend{nullptr};
     eastl::unique_ptr<RenderBackend> upRenderBackend{nullptr};
 
-    eastl::vector<eastl::unique_ptr<WindowUI>> WindowUIs{};
+    eastl::vector_map<Windowing::WindowId, eastl::unique_ptr<WindowUI>> WindowUIs{};
 
     [[nodiscard]] bool OnWindowClosed(const Windowing::WindowCloseEvent& Event);
     [[nodiscard]] bool OnWindowFocused(const Windowing::WindowFocusEvent& Event) const;

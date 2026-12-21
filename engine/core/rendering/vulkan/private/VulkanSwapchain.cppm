@@ -334,29 +334,10 @@ void VulkanSwapchain::HandlePresentResult(vk::Result Result)
     }
 }
 
-void VulkanSwapchain::FillRenderingInfo(vk::RenderingAttachmentInfo& ColorAttachment,
-                                        vk::RenderingAttachmentInfo& DepthAttachment,
-                                        vk::RenderingInfo& RenderInfo,
-                                        const RenderBeginOp BeginOp) const
+void VulkanSwapchain::GetAttachmentViews(vk::ImageView& Color, vk::ImageView& Depth) const
 {
-    ColorAttachment.imageView = ColorImages[Core->GetCurrentFrame()]->GetImageView();
-    ColorAttachment.imageLayout = vk::ImageLayout::eColorAttachmentOptimal;
-    // TODO : MSAA
-    ColorAttachment.loadOp = BeginOp == RenderBeginOp::Clear ? vk::AttachmentLoadOp::eClear : vk::AttachmentLoadOp::eLoad;
-    ColorAttachment.storeOp = vk::AttachmentStoreOp::eStore;
-    ColorAttachment.clearValue = vk::ClearColorValue{0.f, 0.f, 0.f, 1.f};
-
-    DepthAttachment.imageView = DepthImages[Core->GetCurrentFrame()]->GetImageView();
-    DepthAttachment.imageLayout = vk::ImageLayout::eDepthStencilAttachmentOptimal;
-    DepthAttachment.loadOp = BeginOp == RenderBeginOp::Clear ? vk::AttachmentLoadOp::eClear : vk::AttachmentLoadOp::eLoad;
-    DepthAttachment.storeOp = vk::AttachmentStoreOp::eStore;
-    DepthAttachment.clearValue = vk::ClearDepthStencilValue{1.f, 0};
-
-    RenderInfo.renderArea = vk::Rect2D{{0, 0}, CurrentExtent};
-    RenderInfo.layerCount = 1;
-    RenderInfo.colorAttachmentCount = 1;
-    RenderInfo.pColorAttachments = &ColorAttachment;
-    RenderInfo.pDepthAttachment = &DepthAttachment;
+    Color = ColorImages[Core->GetCurrentFrame()]->GetImageView();
+    Depth = DepthImages[Core->GetCurrentFrame()]->GetImageView();
 }
 
 bool VulkanSwapchain::CreateSyncPrimitives()
@@ -524,9 +505,27 @@ vk::Result VulkanSwapchain::InitializeCommandList(const u32 Frame)
     cbBegin.pipelineBarrier2(beginDep);
 
     vk::RenderingAttachmentInfo colorAttachment;
+    colorAttachment.imageLayout = vk::ImageLayout::eColorAttachmentOptimal;
+    // TODO : MSAA
+    colorAttachment.loadOp = vk::AttachmentLoadOp::eClear;
+    colorAttachment.storeOp = vk::AttachmentStoreOp::eStore;
+    colorAttachment.clearValue = vk::ClearColorValue{0.f, 0.f, 0.f, 1.f};
+
     vk::RenderingAttachmentInfo depthAttachment;
+
+    depthAttachment.imageLayout = vk::ImageLayout::eDepthStencilAttachmentOptimal;
+    depthAttachment.loadOp = vk::AttachmentLoadOp::eClear;
+    depthAttachment.storeOp = vk::AttachmentStoreOp::eStore;
+    depthAttachment.clearValue = vk::ClearDepthStencilValue{1.f, 0};
+
+    GetAttachmentViews(colorAttachment.imageView, depthAttachment.imageView);
+
     vk::RenderingInfo clearPass;
-    FillRenderingInfo(colorAttachment, depthAttachment, clearPass, RenderBeginOp::Clear);
+    clearPass.renderArea = vk::Rect2D{{0, 0}, CurrentExtent};
+    clearPass.layerCount = 1;
+    clearPass.colorAttachmentCount = 1;
+    clearPass.pColorAttachments = &colorAttachment;
+    clearPass.pDepthAttachment = &depthAttachment;
 
     cbBegin.beginRendering(&clearPass);
     cbBegin.endRendering();

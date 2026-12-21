@@ -75,6 +75,9 @@ public:
     [[nodiscard]] ResultValue<CommandBuffer> AllocateCommandBuffer(Windowing::WindowId Window, i32 Priority) override;
     [[nodiscard]] RenderResult EndFrame() override;
 
+    void GetRenderTargetFormats(Format* Color, Format* Depth) const override;
+    [[nodiscard]] u32 GetCurrentFrame() const override {return CurrentFrame;}
+
     [[nodiscard]] ResultValue<ShaderHandle> ShaderCreate(const eastl::string& Name) override;
     void ShaderDestroy(ShaderHandle Shader) override;
 
@@ -111,7 +114,6 @@ public:
     [[nodiscard]] VulkanBindlessManager* GetBindlessManager() const {return BindlessManager.get();}
     [[nodiscard]] VulkanBufferManager* GetBufferManager() const {return BufferManager.get();}
 
-    [[nodiscard]] u32 GetCurrentFrame() const {return CurrentFrame;}
     [[nodiscard]] vk::CommandPool GetFrameCommandPool(u32 Frame) const {return FrameDatas[Frame].CmdPool;}
 
     [[nodiscard]] const VulkanPipeline* FindPipeline(PipelineHandle Pipeline);

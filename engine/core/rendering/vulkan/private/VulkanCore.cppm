@@ -278,6 +278,18 @@ RenderResult VulkanCore::EndFrame()
     return RenderResult::Success;
 }
 
+void VulkanCore::GetRenderTargetFormats(Format* Color, Format* Depth) const
+{
+    if (Color)
+    {
+        *Color = Util::FromVulkanType(Config.RenderTargetFormats.Color);
+    }
+    if (Depth)
+    {
+        *Depth = Util::FromVulkanType(Config.RenderTargetFormats.DepthStencil);
+    }
+}
+
 ResultValue<ShaderHandle> VulkanCore::ShaderCreate(const eastl::string& Name)
 {
     const auto result = ShaderCache->GetOrCreateShader(Name);
@@ -337,9 +349,9 @@ ResultValue<ImageHandle> VulkanCore::ImageCreate(const Size3Du Size, const Forma
     return imgResult.value();
 }
 
-void VulkanCore::ImageDestroy(ImageHandle Image)
+void VulkanCore::ImageDestroy(const ImageHandle Image)
 {
-    BindlessManager->DestroyImage(Image);
+    BindlessManager->DestroyImage(Image, CurrentFrame);
 }
 
 RenderResult VulkanCore::ImageUploadBatchSync(const eastl::span<ImageUpload> Uploads, eastl::vector<RenderResult>& Results)

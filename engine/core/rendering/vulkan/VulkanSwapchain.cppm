@@ -112,10 +112,7 @@ public:
     void GetPresentInfo(vk::SwapchainKHR& OutSwapchain, vk::Semaphore& OutFrameCompleteSemaphore, u32& OutImageIndex) const;
     void HandlePresentResult(vk::Result Result);
 
-    void FillRenderingInfo(vk::RenderingAttachmentInfo& ColorAttachment,
-                           vk::RenderingAttachmentInfo& DepthAttachment,
-                           vk::RenderingInfo& RenderInfo,
-                           RenderBeginOp BeginOp) const;
+    void GetAttachmentViews(vk::ImageView& Color, vk::ImageView& Depth) const;
 
 private:
     Auto<VulkanCore*> Core{nullptr};

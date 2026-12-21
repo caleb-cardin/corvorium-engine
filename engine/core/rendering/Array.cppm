@@ -9,8 +9,6 @@ import :Types;
 import :Buffer;
 
 namespace Corvorium::Rendering {
-class IRenderCore;
-
 export template<typename T, BufferType Type>
 class CRVM_API Array {
     friend class Renderer;

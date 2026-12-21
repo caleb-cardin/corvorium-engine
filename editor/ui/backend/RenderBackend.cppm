@@ -12,6 +12,7 @@ module;
 #include "EASTL/unique_ptr.h"
 #include "EASTL/vector_map.h"
 module UI:RenderBackend;
+import :Utils;
 import Rendering;
 import Windowing;
 import Primitives;
@@ -27,17 +28,6 @@ static Log::Logger RenderBackendLogger{"RenderBackend"};
 // ==================================================================
 // RenderBackend
 // ==================================================================
-
-static constexpr ImTextureID ImageToID(const Rendering::ImageHandle Handle)
-{
-    return eastl::bit_cast<ImTextureID>(Handle);
-}
-
-static constexpr Rendering::ImageHandle IDToImage(const ImTextureID Id)
-{
-    const Rendering::ImageHandle handle = eastl::bit_cast<Rendering::ImageHandle>(Id);
-    return handle;
-}
 
 struct RenderBackendData {
     ImGuiContext* Context{nullptr};
@@ -64,7 +54,7 @@ private:
     ContextMapType ContextMap{};
     Rendering::PipelineHandle UIPipeline{};
 
-    void UpdateTextures(ImDrawData* DrawData);
+    void UpdateTextures(const ImDrawData* DrawData) const;
 
     RenderBackendData* GetBackendData(const Windowing::WindowId Window)
     {
@@ -109,7 +99,7 @@ bool RenderBackend::InitializeWindow(const Windowing::WindowId Window, ImGuiCont
     params.Count = kDefaultParamCount * 2;
     params.DebugName = nullptr;
 
-    bd.DrawParams = pRenderer->NewArray<Shader::UIShaderDrawParams, Rendering::BufferType::Dynamic>(params);
+    bd.DrawParams = pRenderer->CreateArray<Shader::UIShaderDrawParams, Rendering::BufferType::Dynamic>(params);
 
     it->second = eastl::make_unique<RenderBackendData>(eastl::move(bd));
 
@@ -129,7 +119,7 @@ void RenderBackend::TeardownWindow(const Windowing::WindowId Window)
     Rendering::IRenderCore* renderCore = pRenderer->GetCore();
     for (auto* texture : ImGui::GetPlatformIO().Textures)
     {
-        renderCore->ImageDestroy(IDToImage(texture->GetTexID()));
+        renderCore->ImageDestroy(Util::IDToImage(texture->GetTexID()));
         texture->SetStatus(ImTextureStatus_Destroyed);
         texture->SetTexID(ImTextureID_Invalid);
     }
@@ -156,7 +146,7 @@ void RenderBackend::Render(const Windowing::WindowId Window)
         Rendering::ArrayCreateParams params{};
         params.Usage = Rendering::BufferUsage::ShaderResource;
         params.Count = drawData->TotalVtxCount;
-        bd->VertexArray = pRenderer->NewArray<Shader::UIVertex, Rendering::BufferType::Dynamic>(params);
+        bd->VertexArray = pRenderer->CreateArray<Shader::UIVertex, Rendering::BufferType::Dynamic>(params);
     }
     else if (bd->VertexArray.GetSize() < static_cast<u64>(drawData->TotalVtxCount))
     {
@@ -168,7 +158,7 @@ void RenderBackend::Render(const Windowing::WindowId Window)
         Rendering::ArrayCreateParams params{};
         params.Usage = Rendering::BufferUsage::Index;
         params.Count = drawData->TotalIdxCount;
-        bd->IndexArray = pRenderer->NewArray<ImDrawIdx, Rendering::BufferType::Dynamic>(params);
+        bd->IndexArray = pRenderer->CreateArray<ImDrawIdx, Rendering::BufferType::Dynamic>(params);
     }
     else if (bd->IndexArray.GetSize() < static_cast<u64>(drawData->TotalIdxCount))
     {
@@ -233,7 +223,7 @@ void RenderBackend::Render(const Windowing::WindowId Window)
             drawParams.uScale = {scale.X, scale.Y};
             drawParams.uTranslate = {translate.X, translate.Y};
             drawParams.VertexBuffer = bd->VertexArray.Ptr(vertexOffset + cmd.VtxOffset);
-            auto accessorRes = renderCore->CreateAccessorData(IDToImage(cmd.GetTexID()), Rendering::SamplerPreset::LinearClamp);
+            auto accessorRes = renderCore->CreateAccessorData(Util::IDToImage(cmd.GetTexID()), Rendering::SamplerPreset::LinearClamp);
             drawParams.Tex = accessorRes.value();
 
             cmdBuffer.PushDrawData(bd->DrawParams.Ptr(drawParamOffset).VoidCast());
@@ -266,7 +256,7 @@ void RenderBackend::Render(const Windowing::WindowId Window)
     bd->DrawParams.Write(drawParamArray, 0, Rendering::BufferUploadMode::Immediate);
 }
 
-void RenderBackend::UpdateTextures(ImDrawData* DrawData)
+void RenderBackend::UpdateTextures(const ImDrawData* DrawData) const
 {
     if (DrawData->Textures == nullptr) return;
 
@@ -286,7 +276,7 @@ void RenderBackend::UpdateTextures(ImDrawData* DrawData)
                                                   Rendering::ImageUsageFlagBits::ShaderResource | Rendering::ImageUsageFlagBits::Upload);
             CRVM_ASSERT(imgRes.has_value());
 
-            texData->SetTexID(ImageToID(imgRes.value()));
+            texData->SetTexID(Util::ImageToID(imgRes.value()));
         }
 
         if (texData->Status == ImTextureStatus_WantCreate || texData->Status == ImTextureStatus_WantUpdates)
@@ -296,7 +286,7 @@ void RenderBackend::UpdateTextures(ImDrawData* DrawData)
             const u32 w = texData->Status == ImTextureStatus_WantCreate ? texData->Width : texData->UpdateRect.w;
             const u32 h = texData->Status == ImTextureStatus_WantCreate ? texData->Height : texData->UpdateRect.h;
 
-            const Rendering::ImageHandle image = IDToImage(texData->GetTexID());
+            const Rendering::ImageHandle image = Util::IDToImage(texData->GetTexID());
 
             Rendering::ImageUpload& upload = uploads.emplace_back();
             upload.Image = image;

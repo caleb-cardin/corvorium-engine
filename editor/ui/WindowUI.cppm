@@ -9,6 +9,8 @@ module;
 export module UI:WindowUI;
 import :Types;
 import :TestWidget;
+import :WidgetInterfaces;
+import Windowing;
 
 namespace Corvorium::UI {
 export class WindowUI {
@@ -17,6 +19,9 @@ public:
     WindowUI() = delete;
 
     void Build();
+
+    template<WidgetType W, typename... Args> requires eastl::is_constructible_v<W, Args...>
+    WidgetID AddWidget(Args&&... args);
 
 private:
     enum class SplitRule : u8 {
@@ -36,14 +41,14 @@ private:
 
     ImGuiContext* pContext{nullptr};
     eastl::array<DockRegion, static_cast<u32>(RegionLocation::COUNT)> DockRegions{};
-    ImGuiID MainFrame{~0u};
 
     eastl::vector<eastl::unique_ptr<WidgetBase>> Widgets{};
 
+    ImGuiID MainFrame{~0u};
+    Windowing::WindowId WindowId{};
     bool ShowDemo{false};
 
-
-    explicit WindowUI(ImGuiContext* Context);
+    explicit WindowUI(Windowing::WindowId Window, ImGuiContext* Context);
 
     bool LayoutNeedsBuild() const;
     void BuildLayout();
@@ -54,4 +59,12 @@ private:
     void BuildMainMenuBar();
     void BuildRegions();
 };
+
+template<WidgetType W, typename ... Args> requires eastl::is_constructible_v<W, Args...>
+WidgetID WindowUI::AddWidget(Args&&... args)
+{
+    auto up = eastl::make_unique<W>(eastl::forward<Args>(args)...);
+    const auto& upWidget = Widgets.emplace_back(eastl::move(up));
+    return upWidget->GetID();
+}
 }

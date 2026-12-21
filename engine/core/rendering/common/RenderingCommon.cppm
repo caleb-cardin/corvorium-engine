@@ -59,7 +59,7 @@ export enum class Format {
     R16_Sfloat, RG16_Sfloat, RGBA16_Sfloat,
     R32_Sfloat, RG32_Sfloat, RGB32_Sfloat, RGBA32_Sfloat,
     R32_Uint, RG32_Uint, RGB32_Uint, RGBA32_Uint,
-    D32_Sfloat, D24_Unorm_S8Uint,
+    D32_Sfloat_S8_Uint, D32_Sfloat, D24_Unorm_S8_Uint,
 };
 
 }

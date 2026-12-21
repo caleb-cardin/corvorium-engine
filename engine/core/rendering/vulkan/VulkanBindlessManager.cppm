@@ -43,7 +43,7 @@ public:
     [[nodiscard]] vk::PipelineLayout GetPipelineLayout() const {return PipelineLayout;}
 
     [[nodiscard]] ResultValue<ImageHandle> CreateImage(const ImageCreateParams& Params);
-    void DestroyImage(ImageHandle Image);
+    void DestroyImage(ImageHandle Image, u32 CurrentFrame);
 
     [[nodiscard]] VulkanImage* GetImage(ImageHandle Image);
     [[nodiscard]] u32 GetBindlessImageIndex(ImageHandle Image, BindlessAccess Access);
@@ -69,13 +69,12 @@ private:
         ~SlotAllocator() = default;
 
         [[nodiscard]] u32 Acquire();
-        void Release(u32 Slot, u32 FrameIndex);
-
-        void NotifyFrameCompleted(u32 FrameIndex);
+        void Release(u32 Slot);
+        void NotifyFrameCompleted();
 
     private:
         eastl::vector<LinkedEntry> Slots;
-        eastl::array<eastl::vector<u32>, kMaxFramesInFlight> FramePending;
+        eastl::vector<u32> FramePending;
         u32 Head{0};
     };
 
@@ -119,7 +118,7 @@ private:
 
     //eastl::hash_map<BufferHandle, VulkanBuffer, HandleHash> Buffers{}; TODO : Vulkan buffer
     eastl::hash_map<ImageHandle, ImageEntry, HandleHash> Images{};
-    eastl::vector<ImageHandle> ImagesToDestroy{};
+    eastl::array<eastl::vector<ImageHandle>, kMaxFramesInFlight> ImagesToDestroy{};
 
     eastl::hash_map<SamplerPreset, SamplerEntry> Samplers{};
 

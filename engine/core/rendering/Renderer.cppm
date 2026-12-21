@@ -12,6 +12,7 @@ import :Types;
 import :RenderCore;
 export import :Array;
 export import :Buffer;
+export import :RenderTarget;
 import Event;
 
 namespace Corvorium::Rendering {
@@ -25,10 +26,12 @@ public:
     [[nodiscard]] IRenderCore* GetCore() const {return RenderCore.get();}
 
     template<BufferType Type>
-    Buffer<Type> NewBuffer(const BufferCreateParams& Params);
+    Buffer<Type> CreateBuffer(const BufferCreateParams& Params);
 
     template<typename T, BufferType Type>
-    Array<T, Type> NewArray(const ArrayCreateParams& Params);
+    Array<T, Type> CreateArray(const ArrayCreateParams& Params);
+
+    RenderTarget CreateRenderTarget(Size2Du Size = {0, 0}) const;
 
 private:
     Auto<Event::GlobalEventBus*> EventHandler{nullptr};
@@ -36,7 +39,7 @@ private:
 };
 
 template<BufferType Type>
-Buffer<Type> Renderer::NewBuffer(const BufferCreateParams& Params)
+Buffer<Type> Renderer::CreateBuffer(const BufferCreateParams& Params)
 {
     CRVM_ASSERT(RenderCore);
     CRVM_ASSERT(Params.Access == Type); // TODO: theres a better way to handle this
@@ -51,11 +54,11 @@ Buffer<Type> Renderer::NewBuffer(const BufferCreateParams& Params)
 }
 
 template<typename T, BufferType Type>
-Array<T, Type> Renderer::NewArray(const ArrayCreateParams& Params)
+Array<T, Type> Renderer::CreateArray(const ArrayCreateParams& Params)
 {
     CRVM_ASSERT(RenderCore);
     Array<T, Type> array{};
-    array.InnerBuffer = NewBuffer<Type>(BufferCreateParams{
+    array.InnerBuffer = CreateBuffer<Type>(BufferCreateParams{
         .Usage = Params.Usage,
         .Access = Type,
         .SizeBytes = sizeof(T) * Params.Count,

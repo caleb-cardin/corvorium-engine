@@ -29,6 +29,9 @@ public:
     [[nodiscard]] virtual ResultValue<CommandBuffer> AllocateCommandBuffer(Windowing::WindowId Window, i32 Priority) = 0;
     [[nodiscard]] virtual RenderResult EndFrame() = 0;
 
+    virtual void GetRenderTargetFormats(Format* Color, Format* Depth) const = 0;
+    [[nodiscard]] virtual u32 GetCurrentFrame() const = 0;
+
     // Shaders
     [[nodiscard]] virtual ResultValue<ShaderHandle> ShaderCreate(const eastl::string& Name) = 0;
     virtual void ShaderDestroy(ShaderHandle Shader) = 0;

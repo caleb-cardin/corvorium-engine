@@ -11,7 +11,6 @@ import :RenderBackend;
 import WindowEvents;
 
 namespace Corvorium::UI {
-
 UISystem::UISystem() = default;
 UISystem::~UISystem() = default;
 
@@ -25,12 +24,12 @@ void UISystem::Initialize(Event::GlobalEventBus* InEventHandler, Windowing::Wind
     upRenderBackend = eastl::make_unique<RenderBackend>(Renderer);
 
     InEventHandler->Subscribe<Windowing::WindowCloseEvent>(
-    [](const Windowing::WindowCloseEvent& Event, void* UserData)-> bool {
-        return static_cast<UISystem*>(UserData)->OnWindowClosed(Event);
-    },
-    Event::GlobalEventCategory::First,
-    this
-);
+        [](const Windowing::WindowCloseEvent& Event, void* UserData)-> bool {
+            return static_cast<UISystem*>(UserData)->OnWindowClosed(Event);
+        },
+        Event::GlobalEventCategory::First,
+        this
+    );
     InEventHandler->Subscribe<Windowing::WindowFocusEvent>(
         [](const Windowing::WindowFocusEvent& Event, void* UserData)-> bool {
             return static_cast<UISystem*>(UserData)->OnWindowFocused(Event);
@@ -55,14 +54,13 @@ void UISystem::InitializeWindow(const Windowing::WindowId Window)
     upWindowBackend->InitializeWindow(Window, newCtx);
     upRenderBackend->InitializeWindow(Window, newCtx);
     ContextMap.emplace(Window, eastl::move(newCtx));
-
-    WindowUIs.emplace_back(eastl::make_unique<WindowUI>(WindowUI(newCtx)));
+    WindowUIs.emplace(Window, eastl::make_unique<WindowUI>(WindowUI{Window, newCtx}));
 }
 
 void UISystem::NewFrame(const f32 DeltaTime) const
 {
     upWindowBackend->NewFrame(DeltaTime);
-    for (const auto& windowUi : WindowUIs)
+    for (const auto& [key, windowUi]: WindowUIs)
     {
         windowUi->Build();
     }
@@ -71,6 +69,12 @@ void UISystem::NewFrame(const f32 DeltaTime) const
 void UISystem::Render(const Windowing::WindowId Window) const
 {
     upRenderBackend->Render(Window);
+}
+
+WindowUI* UISystem::GetWindowUI(const Windowing::WindowId Window)
+{
+    if (!WindowUIs.contains(Window)) return nullptr;
+    return WindowUIs.find(Window)->second.get();
 }
 
 void UISystem::Deliver(const eastl::span<const Input::InputRecord> Records)
@@ -84,7 +88,7 @@ void UISystem::Deliver(const eastl::span<const Input::InputRecord> Records)
 Input::DeviceFlags UISystem::GetClaimedDevices()
 {
     Input::DeviceFlags claimFlags{0};
-    for (const auto& [_, ctx] : ContextMap)
+    for (const auto& [_, ctx]: ContextMap)
     {
         const ImGuiIO& io = ImGui::GetIO(ctx);
         if (io.WantCaptureKeyboard) claimFlags |= Input::DeviceFlagBits::Key;
@@ -102,9 +106,11 @@ bool UISystem::OnWindowClosed(const Windowing::WindowCloseEvent& Event)
         upRenderBackend->TeardownWindow(Event.WindowId);
         ImGui::DestroyContext(ctx);
         ContextMap.erase(Event.WindowId);
-        auto it = eastl::find_if(WindowUIs.begin(), WindowUIs.end(), [ctx](const eastl::unique_ptr<WindowUI>& windowUI) {
-            return windowUI->pContext == ctx;
-        });
+        auto it = eastl::find_if(WindowUIs.begin(),
+                                 WindowUIs.end(),
+                                 [ctx](const eastl::pair<Windowing::WindowId, eastl::unique_ptr<WindowUI>>& windowUI) {
+                                     return windowUI.second->pContext == ctx;
+                                 });
         WindowUIs.erase(it);
     }
     return false;
@@ -115,6 +121,7 @@ bool UISystem::OnWindowFocused(const Windowing::WindowFocusEvent& Event) const
     upWindowBackend->OnWindowFocused(Event.WindowId, Event.IsFocused);
     return false;
 }
+
 bool UISystem::OnCursorEntered(const Windowing::WindowCursorEnterEvent& Event) const
 {
     upWindowBackend->OnCursorEntered(Event.WindowId, Event.Entered);

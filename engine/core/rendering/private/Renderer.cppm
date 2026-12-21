@@ -67,4 +67,17 @@ void Renderer::Initialize(const RenderingAPI Api, Event::GlobalEventBus* InEvent
         RenderCore.get());
 }
 
+RenderTarget Renderer::CreateRenderTarget(const Size2Du Size) const
+{
+    CRVM_ASSERT(RenderCore);
+
+    RenderTarget newTarget{};
+    newTarget.Core = RenderCore.get();
+    newTarget.Size = Size;
+
+    if (Size != Size2Du{0, 0}) newTarget.CreateOrRecreate();
+
+    return newTarget;
+}
+
 }

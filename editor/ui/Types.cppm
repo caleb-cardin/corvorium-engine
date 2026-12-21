@@ -3,6 +3,8 @@ module;
 
 export module UI:Types;
 export import TypeDefs;
+import Rendering;
+import Windowing;
 namespace Corvorium::UI {
 export enum class RegionLocation : u8 {
     Left,
@@ -12,5 +14,8 @@ export enum class RegionLocation : u8 {
 
     COUNT
 };
+
+export using WidgetID = u32;
+
 }
 

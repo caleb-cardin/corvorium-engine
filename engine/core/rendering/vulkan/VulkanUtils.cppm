@@ -236,7 +236,7 @@ inline vk::ShaderStageFlagBits ToVulkanType(ShaderStageFlagBits StageFlagBit)
     }
 }
 
-inline vk::Format ToVulkanType(Format InFormat)
+vk::Format ToVulkanType(const Format InFormat)
 {
     switch (InFormat)
     {
@@ -280,13 +280,71 @@ inline vk::Format ToVulkanType(Format InFormat)
         return vk::Format::eR32G32B32Uint;
     case Format::RGBA32_Uint:
         return vk::Format::eR32G32B32A32Uint;
+    case Format::D32_Sfloat_S8_Uint:
+        return vk::Format::eD32SfloatS8Uint;
     case Format::D32_Sfloat:
         return vk::Format::eD32Sfloat;
-    case Format::D24_Unorm_S8Uint:
+    case Format::D24_Unorm_S8_Uint:
         return vk::Format::eD24UnormS8Uint;
     default:
         CRVM_ASSERT_MSG(false, "Unsupported Format");
         return vk::Format::eUndefined;
+    }
+}
+
+Format FromVulkanType(const vk::Format InFormat)
+{
+    switch (InFormat)
+    {
+    case vk::Format::eUndefined:
+        return Format::Undefined;
+    case vk::Format::eR8Unorm:
+        return Format::R8_Unorm;
+    case vk::Format::eR8G8Unorm:
+        return Format::RG8_Unorm;
+    case vk::Format::eR8G8B8A8Unorm:
+        return Format::RGBA8_Unorm;
+    case vk::Format::eB8G8R8A8Unorm:
+        return Format::BGRA8_Unorm;
+    case vk::Format::eR8Srgb:
+        return Format::R8_Srgb;
+    case vk::Format::eR8G8Srgb:
+        return Format::RG8_Srgb;
+    case vk::Format::eR8G8B8A8Srgb:
+        return Format::RGBA8_Srgb;
+    case vk::Format::eB8G8R8A8Srgb:
+        return Format::BGRA8_Srgb;
+    case vk::Format::eR16Sfloat:
+        return Format::R16_Sfloat;
+    case vk::Format::eR16G16Sfloat:
+        return Format::RG16_Sfloat;
+    case vk::Format::eR16G16B16A16Sfloat:
+        return Format::RGBA16_Sfloat;
+    case vk::Format::eR32Sfloat:
+        return Format::R32_Sfloat;
+    case vk::Format::eR32G32Sfloat:
+        return Format::RG32_Sfloat;
+    case vk::Format::eR32G32B32Sfloat:
+        return Format::RGB32_Sfloat;
+    case vk::Format::eR32G32B32A32Sfloat:
+        return Format::RGBA32_Sfloat;
+    case vk::Format::eR32Uint:
+        return Format::R32_Uint;
+    case vk::Format::eR32G32Uint:
+        return Format::RG32_Uint;
+    case vk::Format::eR32G32B32Uint:
+        return Format::RGB32_Uint;
+    case vk::Format::eR32G32B32A32Uint:
+        return Format::RGBA32_Uint;
+    case vk::Format::eD32SfloatS8Uint:
+        return Format::D32_Sfloat_S8_Uint;
+    case vk::Format::eD32Sfloat:
+        return Format::D32_Sfloat;
+    case vk::Format::eD24UnormS8Uint:
+        return Format::D24_Unorm_S8_Uint;
+    default:
+        CRVM_ASSERT_MSG(false, "Unsupported Format");
+        return Format::Undefined;
     }
 }
 
@@ -345,9 +403,11 @@ constexpr u8 FormatTexelSize(const Format InFormat)
     case Format::RGBA32_Uint:
         return _32b * 4;
 
+    case Format::D32_Sfloat_S8_Uint:
+        return _32b + _8b;
     case Format::D32_Sfloat:
         return _32b;
-    case Format::D24_Unorm_S8Uint:
+    case Format::D24_Unorm_S8_Uint:
         return _32b;
 
     case Format::Undefined:
