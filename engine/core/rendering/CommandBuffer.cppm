@@ -32,6 +32,7 @@ public:
     void BindGraphicsPipeline(PipelineHandle Pipeline) const;
     void BindIndexBuffer(BufferHandle IndexBuffer, IndexBufferType Type = IndexBufferType::u32) const;
 
+    void PushData(Shader::GPUPtr<Shader::FrameData> Frame, Shader::GPUPtr<void> Draw) const;
     void PushDrawData(Shader::GPUPtr<void> Ptr) const;
 
     void ResetScissor() const;

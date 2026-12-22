@@ -153,6 +153,15 @@ public:
         CmdBuf.bindIndexBuffer(buffer, 0, Util::ToVulkanType(Type));
     }
 
+    void PushData(Shader::GPUPtr<Shader::FrameData> Frame, Shader::GPUPtr<void> Draw) const
+    {
+        Shader::PushData pc{};
+        pc.pFrame = Frame;
+        pc.pDraw = Draw;
+
+        CmdBuf.pushConstants(CachedLayout, vk::ShaderStageFlagBits::eAll, 0, sizeof(Shader::PushData), &pc);
+    }
+
     void PushDrawData(const Shader::GPUPtr<void> Ptr) const
     {
         Shader::PushData pc{};

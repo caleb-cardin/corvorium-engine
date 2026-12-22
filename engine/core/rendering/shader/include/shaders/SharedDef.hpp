@@ -70,7 +70,7 @@ SHADER_PUBLIC struct TextureAccessor {
 };
 
 SHADER_PUBLIC struct FrameData {
-    SHADER_PUBLIC float4x4 ModelView;
+    SHADER_PUBLIC float4x4 ViewPerspective;
 };
 
 SHADER_PUBLIC struct PushData {

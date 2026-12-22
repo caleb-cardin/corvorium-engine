@@ -64,6 +64,11 @@ void CommandBuffer::BindIndexBuffer(BufferHandle IndexBuffer, const IndexBufferT
     CB_CALL(BindIndexBuffer, IndexBuffer, Type);
 }
 
+void CommandBuffer::PushData(Shader::GPUPtr<Shader::FrameData> Frame, Shader::GPUPtr<void> Draw) const
+{
+    CB_CALL(PushData, Frame, Draw);
+}
+
 void CommandBuffer::PushDrawData(Shader::GPUPtr<void> Ptr) const
 {
     CB_CALL(PushDrawData, Ptr);

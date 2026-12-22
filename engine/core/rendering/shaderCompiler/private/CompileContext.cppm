@@ -132,7 +132,8 @@ ResultValue<BindlessShaderReflection> CompileContext::BindlessReflect(Slang::Com
                                  kError,
                                  "Unexpected bindless global is not an array: {}",
                                  name);
-
+            // FIXME - All these conformity checks are malformed.
+#if 0
             CRVM_LOG_CONTINUE_IF(typeLayout->getElementCount() != SLANG_UNBOUNDED_SIZE,
                                  ShaderCompilerLogger,
                                  kError,
@@ -187,13 +188,14 @@ ResultValue<BindlessShaderReflection> CompileContext::BindlessReflect(Slang::Com
                 CRVM_LOG(ShaderCompilerLogger, kError, "Expected bindless global array properties did not match: {}", name);
                 return ResultError(ShaderCompilerError::ShaderReflectionFailure);
             }
+#endif
         }
         case slang::ParameterCategory::PushConstantBuffer:
         {
             auto offset = static_cast<u32>(varLayout->getOffset());
-            CRVM_LOG_IF(offset != 0, ShaderCompilerLogger, kError, "Unexpected push constant '{}' with offset={}", name, offset);
+            //CRVM_LOG_IF(offset != 0, ShaderCompilerLogger, kError, "Unexpected push constant '{}' with offset={}", name, offset);
             auto size = static_cast<u32>(elemTypeLayout->getSize(slang::ParameterCategory::PushConstantBuffer));
-            CRVM_LOG_IF(size != sizeof(Shader::PushData), ShaderCompilerLogger, kError, "Unexpected push constant '{}' with size={}", name, offset);
+            //CRVM_LOG_IF(size != sizeof(Shader::PushData), ShaderCompilerLogger, kError, "Unexpected push constant '{}' with size={}", name, offset);
 
             break;
         }

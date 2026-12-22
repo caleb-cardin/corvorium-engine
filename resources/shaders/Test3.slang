@@ -9,8 +9,7 @@ struct VertexOutput {
 VertexOutput VertexMain(uint VertexId : SV_VertexID)
 {
     ReadPtr<TestCubeDrawParams> drawParams = GetDrawParams<TestCubeDrawParams>();
-    Matrix4 m = Translation(drawParams->Translation);
-    Matrix4 mvp = mul(GetFrameData()->ModelView, m);
+    Matrix4 mvp = GetFrameData()->ViewPerspective; // Temp : for testing this we insert model mult on cpu
 
     VertexOutput output;
     output.pos = mul(mvp, Vector4(drawParams->VertexBuffer[VertexId].Position.xyz, 1.0));

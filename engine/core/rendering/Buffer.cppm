@@ -16,8 +16,8 @@ export template<BufferType Type>
 class CRVM_API Buffer {
     friend class Renderer;
 public:
-    static constexpr bool WriteAllowed = (Type == BufferType::GPU || Type == BufferType::Dynamic);
-    static constexpr bool ReadAllowed = (Type == BufferType::Readback || Type == BufferType::Dynamic);
+    static constexpr bool WriteAllowed = (Type == BufferType::GPU || Type == BufferType::HostVisible || Type == BufferType::Dynamic);
+    static constexpr bool ReadAllowed = (Type == BufferType::Readback || Type == BufferType::HostVisible || Type == BufferType::Dynamic);
 
     Buffer() = default;
     ~Buffer();

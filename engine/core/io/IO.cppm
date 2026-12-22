@@ -3,5 +3,6 @@ module;
 
 export module IO;
 export import :Image;
+export import :GLTF;
 export import :Utils;
 

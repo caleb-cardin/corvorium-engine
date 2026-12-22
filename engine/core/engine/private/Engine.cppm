@@ -12,7 +12,6 @@ import :Engine;
 import std;
 
 namespace Corvorium {
-
 eastl::unique_ptr<Engine> Engine::CreateInstance()
 {
     if (InstanceCreated) return nullptr;
@@ -35,6 +34,10 @@ eastl::unique_ptr<Engine> Engine::CreateInstance()
                     / std::filesystem::path("resources")
                     / std::filesystem::path("images")).string().c_str();
     engine.FileSystem->Mount(physicalPath, "images");
+    physicalPath = (std::filesystem::current_path()
+                    / std::filesystem::path("resources")
+                    / std::filesystem::path("models")).string().c_str();
+    engine.FileSystem->Mount(physicalPath, "models");
 
     eastl::vector<eastl::string> shaderPaths{};
     shaderPaths.reserve(2);
@@ -84,7 +87,6 @@ void Engine::Tick(Client& TickClient)
         auto res = Renderer->GetCore()->EndFrame();
         CRVM_ASSERT(res == Rendering::RenderResult::Success);
     }
-
 }
 
 VFS::VirtualFileSystem& Engine::VFS() const
@@ -125,7 +127,7 @@ void Engine::BeginWindows()
     Windowing::WindowVector windows{};
     WindowSystem->GetAllWindows(windows);
 
-    for (const auto id : windows)
+    for (const auto id: windows)
     {
         const auto res = Renderer->GetCore()->BeginWindow(id);
         if (res == Rendering::RenderResult::Success) ActiveWindows.emplace_back(id);

@@ -19,7 +19,7 @@ import :Utils;
 import std;
 
 namespace Corvorium::IO {
-ResultValue<ImageData> Image::DecodeImage(ByteView EncodedImage)
+ResultValue<ImageData> Image::DecodeImage(ConstByteView EncodedImage)
 {
     int w, h, channels;
     unsigned char* pData = stbi_load_from_memory(

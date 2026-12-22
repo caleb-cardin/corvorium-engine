@@ -73,7 +73,7 @@ ResultValue<BufferHandle> VulkanBufferManager::CreateBuffer(const BufferCreatePa
     {
         DynamicBufferEntry entry{};
 
-        for (auto& buffer : entry.Buffers)
+        for (auto& buffer: entry.Buffers)
         {
             auto bufferRes = VulkanBuffer::Create(Core, Params);
             CRVM_LOG_RETURN_IF(!bufferRes.has_value(), ResultError(bufferRes.error()), VulkanLogger, kError, "Failed to create buffer");
@@ -114,7 +114,7 @@ void VulkanBufferManager::DestroyBuffer(const BufferHandle Buffer, const u32 Cur
     else if (DynamicBuffers.contains(Buffer))
     {
         const auto it = DynamicBuffers.find(Buffer);
-        for (auto& buffer : it->second.Buffers)
+        for (auto& buffer: it->second.Buffers)
         {
             BuffersToDestroy[CurrentFrame].emplace_back(eastl::move(buffer));
         }
@@ -213,11 +213,6 @@ void VulkanBufferManager::NotifyFrameCompleted(const u32 Frame)
 RenderResult VulkanBufferManager::WriteBufferRangeImmediate(const BufferRange& Range, ByteView Data)
 {
     CRVM_ASSERT(!Data.empty() && Data.size() <= Range.Size);
-    CRVM_LOG_RETURN_IF(!GPUBuffers.contains(Range.Handle) && !DynamicBuffers.contains(Range.Handle),
-                       RenderResult::ResourceNotFound,
-                       VulkanLogger,
-                       kError,
-                       "Attempt to write to buffer that does not exist");
 
     if (GPUBuffers.contains(Range.Handle))
     {
@@ -286,7 +281,7 @@ RenderResult VulkanBufferManager::WriteBufferRangeImmediate(const BufferRange& R
     }
     else if (HostVisBuffers.contains(Range.Handle))
     {
-        auto it = GPUBuffers.find(Range.Handle);
+        auto it = HostVisBuffers.find(Range.Handle);
         VulkanBuffer& buffer = it->second;
         auto* pMapped = static_cast<u8*>(buffer.GetMapped());
 
@@ -301,6 +296,11 @@ RenderResult VulkanBufferManager::WriteBufferRangeImmediate(const BufferRange& R
 
         std::memcpy(pMapped + Range.Offset, Data.data(), Range.Size);
         buffer.Flush(Range.Size, Range.Offset);
+    }
+    else
+    {
+        CRVM_LOG(VulkanLogger, kError, "Attempt to write to buffer that does not exist");
+        return RenderResult::ResourceNotFound;
     }
 
     return RenderResult::Success;

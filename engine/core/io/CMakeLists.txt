@@ -4,6 +4,7 @@ target_link_libraries(CorvoriumEngine
         EASTL
         stb
         mimalloc
+        fastgltf::module
 )
 
 target_sources(CorvoriumEngine
@@ -11,6 +12,7 @@ target_sources(CorvoriumEngine
         IO.cppm
         Utils.cppm
         Image.cppm
+        GLTF.cppm
 
         PRIVATE FILE_SET io_image_impl TYPE CXX_MODULES FILES
         private/Image.cppm

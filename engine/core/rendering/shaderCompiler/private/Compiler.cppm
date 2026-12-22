@@ -35,6 +35,7 @@ void Compiler::Shutdown()
 ResultValue<CompileContext> Compiler::CreateCompileContext(const EnvironmentSettings& EnvSettings)
 {
     slang::SessionDesc sessionDesc{};
+    sessionDesc.defaultMatrixLayoutMode = SLANG_MATRIX_LAYOUT_COLUMN_MAJOR;
 
     slang::TargetDesc targetDesc{};
     targetDesc.format = ToSlangType(EnvSettings.OutputTarget);

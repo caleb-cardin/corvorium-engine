@@ -1,6 +1,6 @@
 // Copyright © 2026 Caleb Cardin. All rights reserved.
 module;
-#include "shaders/UIShaderDrawParams.slangh"
+#include "shaders/UIShaderDrawParams.h"
 
 #include "imgui.h"
 #include "imgui_internal.h"

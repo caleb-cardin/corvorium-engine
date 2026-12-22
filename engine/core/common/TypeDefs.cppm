@@ -36,5 +36,6 @@ using SourceLocation = std::source_location;
 }
 
 using ByteView = eastl::span<u8>;
+using ConstByteView = eastl::span<const u8>;
 
 }
