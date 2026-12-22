@@ -6,7 +6,7 @@ module;
 #include "EASTL/array.h"
 #include "EASTL/unique_ptr.h"
 
-#include "shaders/Bindless.h"
+#include "shaders/Bindless.hpp"
 
 module Rendering:VulkanShaderCacheImpl;
 import :VulkanShaderCache;

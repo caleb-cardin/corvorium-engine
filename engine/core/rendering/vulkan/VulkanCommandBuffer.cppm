@@ -4,7 +4,7 @@ module;
 #include "common/Logging.hpp"
 #include "EASTL/optional.h"
 
-#include "shaders/SharedDef.h"
+#include "shaders/SharedDef.hpp"
 
 module Rendering:VulkanCommandBuffer;
 import vulkan;

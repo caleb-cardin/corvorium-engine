@@ -2,7 +2,7 @@
 module;
 #include "CorvoriumApi.h"
 #include "EASTL/unique_ptr.h"
-#include "shaders/SharedDef.h"
+#include "shaders/SharedDef.hpp"
 export module Rendering:CommandBuffer;
 import :Types;
 import :RenderTarget;

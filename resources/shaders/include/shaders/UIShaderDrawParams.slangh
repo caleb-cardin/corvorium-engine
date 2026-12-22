@@ -1,24 +1,22 @@
 // Copyright © 2026 Caleb Cardin. All rights reserved.
-#ifndef UI_SHADER_DRAW_PARAMS_H
-#define UI_SHADER_DRAW_PARAMS_H
+#pragma once
 
-#include "shaders/SharedDef.h"
+#include "shaders/SharedDef.hpp"
 
 SHADER_NAMESPACE_OPEN
 
-struct UIVertex {
-    float2 Position;
-    float2 UV;
-    uint Color;
+SHADER_PUBLIC struct UIVertex {
+    SHADER_PUBLIC float2 Position;
+    SHADER_PUBLIC float2 UV;
+    SHADER_PUBLIC uint Color;
 };
 
-struct UIShaderDrawParams {
-    float2 uScale;
-    float2 uTranslate;
-    GPUPtr<UIVertex> VertexBuffer;
-    TextureAccessor Tex;
+SHADER_PUBLIC struct UIShaderDrawParams {
+    SHADER_PUBLIC float2 uScale;
+    SHADER_PUBLIC float2 uTranslate;
+    SHADER_PUBLIC GPUPtr<UIVertex> VertexBuffer;
+    SHADER_PUBLIC TextureAccessor Tex;
 };
 
 SHADER_NAMESPACE_CLOSE
 
-#endif

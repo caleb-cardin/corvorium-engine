@@ -3,7 +3,7 @@ module;
 #include "CorvoriumApi.h"
 #include "common/Assert.hpp"
 
-#include "shaders/SharedDef.h"
+#include "shaders/SharedDef.hpp"
 
 #include "EASTL/algorithm.h"
 

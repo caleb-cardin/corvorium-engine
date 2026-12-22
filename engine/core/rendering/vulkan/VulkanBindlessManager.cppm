@@ -2,7 +2,7 @@
 module;
 #include "common/Logging.hpp"
 
-#include "shaders/Bindless.h"
+#include "shaders/Bindless.hpp"
 
 #include "EASTL/array.h"
 #include "EASTL/fixed_map.h"

@@ -1,20 +1,18 @@
 // Copyright © 2026 Caleb Cardin. All rights reserved.
-#ifndef TEST_STRUCT_H
-#define TEST_STRUCT_H
+#pragma once
 
-#include "shaders/SharedDef.h"
+#include "shaders/SharedDef.hpp"
 
 SHADER_NAMESPACE_OPEN
 
-struct Vertex {
-    float4 pos;
-    float2 uv;
+SHADER_PUBLIC struct Vertex {
+    SHADER_PUBLIC float4 pos;
+    SHADER_PUBLIC float2 uv;
 };
 
-struct TestStruct {
-    TextureAccessor TestImage;
+SHADER_PUBLIC struct TestStruct {
+    SHADER_PUBLIC TextureAccessor TestImage;
 };
 
 SHADER_NAMESPACE_CLOSE
 
-#endif

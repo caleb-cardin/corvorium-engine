@@ -1,7 +1,5 @@
 // Copyright © 2026 Caleb Cardin. All rights reserved.
-#include "shaders/Bindless.h"
-
-#include "shaders/TestStruct.slangh"
+import Common;
 
 static const float2 kPositions[6] = float2[6](
     float2(-0.66, -0.66),
@@ -41,12 +39,7 @@ VSOutput VertexMain(uint vid : SV_VertexID)
 [shader("fragment")]
 float4 FragmentMain(VSOutput In) : SV_Target
 {
-    TestStruct* ts = (TestStruct*)pc->pDraw;
-    float4 color = gTextures2D[NonUniformResourceIndex(ts->TestImage.Texture)]
-                           .SampleLevel(
-                               gSamplerStates[NonUniformResourceIndex(ts->TestImage.Sampler)],
-                               In.uv,
-                               0.0f
-                           );
+    ReadPtr<TestStruct> ts = GetDrawParams<TestStruct>();
+    float4 color = SampleTexture2D(ts->TestImage, In.uv);
     return color;
 }

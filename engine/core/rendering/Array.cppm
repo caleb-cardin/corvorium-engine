@@ -1,7 +1,7 @@
 // Copyright © 2026 Caleb Cardin. All rights reserved.
 module;
 #include "CorvoriumApi.h"
-#include "shaders/SharedDef.h"
+#include "shaders/SharedDef.hpp"
 #include "EASTL/span.h"
 
 export module Rendering:Array;

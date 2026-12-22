@@ -46,6 +46,10 @@ eastl::unique_ptr<Engine> Engine::CreateInstance()
     CRVM_ASSERT(resolved.has_value());
     shaderPaths.emplace_back(eastl::move(resolved.value()));
 
+    resolved = engine.FileSystem->ResolveVirtualPath("shaders://modules/");
+    CRVM_ASSERT(resolved.has_value());
+    shaderPaths.emplace_back(eastl::move(resolved.value()));
+
     engine.Renderer = eastl::make_unique<Rendering::Renderer>();
     engine.Renderer->Initialize(Rendering::RenderingAPI::Vulkan, engine.EventBus.get(), shaderPaths);
 

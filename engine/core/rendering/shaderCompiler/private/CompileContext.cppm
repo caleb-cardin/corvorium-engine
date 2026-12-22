@@ -4,7 +4,7 @@ module;
 #include "common/Assert.hpp"
 #include "common/Logging.hpp"
 
-#include "shaders/Bindless.h"
+#include "shaders/Bindless.hpp"
 
 #include "slang/slang.h"
 #include "slang/slang-com-ptr.h"

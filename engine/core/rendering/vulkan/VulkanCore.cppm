@@ -1,7 +1,7 @@
 // Copyright © 2026 Caleb Cardin. All rights reserved.
 module;
 
-#include "shaders/SharedDef.h"
+#include "shaders/SharedDef.hpp"
 
 #include "EASTL/bitset.h"
 #include "EASTL/fixed_hash_set.h"

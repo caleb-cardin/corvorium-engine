@@ -1,12 +1,12 @@
 // Copyright © 2026 Caleb Cardin. All rights reserved.
-#ifndef SHARED_STRUCT_H
-#define SHARED_STRUCT_H
+#pragma once
 
 #ifdef __cplusplus
 
 #include "glm/glm.hpp"
 #include "EASTL/type_traits.h"
 
+#define SHADER_PUBLIC
 #define SHADER_NAMESPACE_OPEN namespace Corvorium::Shader {
 #define SHADER_NAMESPACE_CLOSE } // namespace Corvorium::Shader
 
@@ -17,10 +17,6 @@ using float4 = glm::vec4;
 using float4x4 = glm::mat4;
 using uint = uint32_t;
 using u64 = uint64_t;
-
-using TextureIndex = uint;
-using SamplerIndex = uint;
-using StorageIndex = uint;
 
 template<typename T> requires eastl::is_trivially_copyable_v<T> || eastl::is_same_v<T, void>
 struct GPUPtr {
@@ -51,47 +47,35 @@ private:
     u64 Count;
 };
 
-struct TextureAccessor {
-    uint Texture;
-    uint Sampler;
-};
-
-struct FrameData {};
-
-struct PushData {
-    GPUPtr<FrameData> pFrame;
-    GPUPtr<void> pDraw;
-};
-
 SHADER_NAMESPACE_CLOSE
 
 #else // Slang
-
+#define SHADER_PUBLIC public
 #define SHADER_NAMESPACE_OPEN
 #define SHADER_NAMESPACE_CLOSE
 
-#define SLANG_GLOBAL_BINDING(_set, _binding) [[vk::binding(_binding, _set)]]
+SHADER_PUBLIC typealias GPUPtr<T> = Ptr<T>;
 
-struct TextureAccessor {
-    uint Texture;
-    uint Sampler;
-};
-
-public typealias GPUPtr<T> = Ptr<T>;
-
-struct GPUSpan<T> {
+SHADER_PUBLIC struct GPUSpan<T> {
     GPUPtr<T> Ptr;
     uint64_t Count;
 };
 
-struct FrameData {};
-struct PushData {
-    GPUPtr<FrameData> pFrame;
-    GPUPtr<void> pDraw;
+#endif
+
+SHADER_NAMESPACE_OPEN
+SHADER_PUBLIC struct TextureAccessor {
+    SHADER_PUBLIC uint Texture;
+    SHADER_PUBLIC uint Sampler;
 };
-[[vk::push_constant]]
-ConstantBuffer<PushData> pc;
 
-#endif
+SHADER_PUBLIC struct FrameData {
+    SHADER_PUBLIC float4x4 ModelView;
+};
 
-#endif
+SHADER_PUBLIC struct PushData {
+    SHADER_PUBLIC GPUPtr<FrameData> pFrame;
+    SHADER_PUBLIC GPUPtr<void> pDraw;
+};
+SHADER_NAMESPACE_CLOSE
+

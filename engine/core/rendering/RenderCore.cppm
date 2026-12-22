@@ -1,6 +1,6 @@
 // Copyright © 2026 Caleb Cardin. All rights reserved.
 module;
-#include "shaders/SharedDef.h"
+#include "shaders/SharedDef.hpp"
 
 #include "EASTL/unique_ptr.h"
 #include "EASTL/span.h"
