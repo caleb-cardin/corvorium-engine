@@ -15,7 +15,6 @@ import vulkan;
 import :RenderCore;
 import :VulkanBuffer;
 import :VulkanSwapchain;
-import :VulkanPipeline;
 import :VulkanQueue;
 import :VulkanBindlessManager;
 import :VulkanBufferManager;
@@ -42,7 +41,7 @@ struct VulkanConfig {
         eastl::fixed_hash_set<eastl::string_view, kMaxExtensions, kMaxExtensions + 1, false> Names{};
     } DeviceExtensions;
     struct EnabledDeviceFeatures {
-        bool IsEnabled(Features::Features Feature) const {return EnabledBits[static_cast<u32>(Feature)];}
+        [[nodiscard]] bool IsEnabled(Features::Features Feature) const {return EnabledBits[static_cast<u32>(Feature)];}
     private:
         friend class VulkanCore;
         eastl::bitset<static_cast<u32>(Features::Features::FEATURES_COUNT)> EnabledBits{};
@@ -78,10 +77,12 @@ public:
     void GetRenderTargetFormats(Format* Color, Format* Depth) const override;
     [[nodiscard]] u32 GetCurrentFrame() const override {return CurrentFrame;}
 
-    [[nodiscard]] ResultValue<ShaderHandle> ShaderCreate(const eastl::string& Name) override;
-    void ShaderDestroy(ShaderHandle Shader) override;
+    [[nodiscard]] ResultValue<ShaderStageHandle> ShaderCreate(const eastl::string& File, const eastl::string& EntryPoint) override;
+    void ShaderDestroy(ShaderStageHandle Shader) override;
 
-    [[nodiscard]] ResultValue<PipelineHandle> PipelineCreate(const GraphicsPipelineCreateParams& Params) override;
+    [[nodiscard]] ResultValue<ShaderProgramHandle> ShaderProgramCreate(const ShaderProgramDesc& Desc) override;
+    [[nodiscard]] ResultValue<ShaderProgramHandle> ShaderProgramCreateFromFile(const eastl::string& File) override;
+    void ShaderProgramDestroy(ShaderProgramHandle Program) override;
 
     [[nodiscard]] ResultValue<ImageHandle> ImageCreate(Size2Du Size, Format Format, ImageUsageFlags Usage) override;
     [[nodiscard]] ResultValue<ImageHandle> ImageCreate(Size3Du Size, Format Format, ImageUsageFlags Usage) override;
@@ -104,19 +105,18 @@ public:
     [[nodiscard]] vk::PhysicalDevice GetPhysicalDevice() const { return PhysicalDevice; }
     [[nodiscard]] vk::Device GetDevice() const { return Device; }
 
-    [[nodiscard]] u32 GetQueueFamily(QueueRole Role) const { return QueueManager.GetFamily(Role); }
-    [[nodiscard]] ResultValue<u32> GetQueueFamily(QueueRoleFlags Flags) const { return QueueManager.GetFirstFamily(Flags); }
-    [[nodiscard]] VulkanQueue* GetQueue(QueueRole Role) const { return QueueManager.Get(Role); };
+    [[nodiscard]] u32 GetQueueFamily(const QueueRole Role) const { return QueueManager.GetFamily(Role); }
+    [[nodiscard]] ResultValue<u32> GetQueueFamily(const QueueRoleFlags Flags) const { return QueueManager.GetFirstFamily(Flags); }
+    [[nodiscard]] VulkanQueue* GetQueue(const QueueRole Role) const { return QueueManager.Get(Role); };
 
     [[nodiscard]] VmaAllocator GetAllocator() const { return Allocator; }
 
     [[nodiscard]] const VulkanConfig& GetConfig() const {return Config;}
     [[nodiscard]] VulkanBindlessManager* GetBindlessManager() const {return BindlessManager.get();}
     [[nodiscard]] VulkanBufferManager* GetBufferManager() const {return BufferManager.get();}
+    [[nodiscard]] VulkanShaderCache* GetShaderCache() const {return ShaderCache.get();}
 
-    [[nodiscard]] vk::CommandPool GetFrameCommandPool(u32 Frame) const {return FrameDatas[Frame].CmdPool;}
-
-    [[nodiscard]] const VulkanPipeline* FindPipeline(PipelineHandle Pipeline);
+    [[nodiscard]] vk::CommandPool GetFrameCommandPool(const u32 Frame) const {return FrameDatas[Frame].CmdPool;}
 
 private:
 
@@ -147,8 +147,6 @@ private:
     eastl::unique_ptr<VulkanBufferManager> BufferManager{};
 
     eastl::unique_ptr<VulkanShaderCache> ShaderCache{};
-
-    eastl::hash_map<PipelineHandle, VulkanPipeline, HandleHash> Pipelines{};
 
     [[nodiscard]] bool InitInstance();
     [[nodiscard]] bool SelectPhysicalDevice();

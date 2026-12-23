@@ -5,4 +5,3 @@ export module ShaderCompiler;
 export import :Types;
 export import :Compiler;
 export import :CompileContext;
-export import :ShaderProgram;

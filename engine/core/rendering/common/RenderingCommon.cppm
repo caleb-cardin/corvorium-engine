@@ -35,10 +35,11 @@ export enum class ShaderStageFlagBits : u16 {
     Hull FLAG_BIT(1),
     Domain FLAG_BIT(2),
     Geometry FLAG_BIT(3),
-    Fragment FLAG_BIT(4),
 
+    Task FLAG_BIT(4),
     Mesh FLAG_BIT(5),
-    Task FLAG_BIT(6),
+
+    Fragment FLAG_BIT(6),
 
     RtGen FLAG_BIT(7),
     RtIntersect FLAG_BIT(8),

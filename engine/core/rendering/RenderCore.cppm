@@ -33,11 +33,12 @@ public:
     [[nodiscard]] virtual u32 GetCurrentFrame() const = 0;
 
     // Shaders
-    [[nodiscard]] virtual ResultValue<ShaderHandle> ShaderCreate(const eastl::string& Name) = 0;
-    virtual void ShaderDestroy(ShaderHandle Shader) = 0;
+    [[nodiscard]] virtual ResultValue<ShaderStageHandle> ShaderCreate(const eastl::string& File, const eastl::string& EntryPoint) = 0;
+    virtual void ShaderDestroy(ShaderStageHandle Shader) = 0;
 
-    // Pipelines
-    [[nodiscard]] virtual ResultValue<PipelineHandle> PipelineCreate(const GraphicsPipelineCreateParams& Params) = 0;
+    [[nodiscard]] virtual ResultValue<ShaderProgramHandle> ShaderProgramCreate(const ShaderProgramDesc& Desc) = 0;
+    [[nodiscard]] virtual ResultValue<ShaderProgramHandle> ShaderProgramCreateFromFile(const eastl::string& File) = 0;
+    virtual void ShaderProgramDestroy(ShaderProgramHandle Program) = 0;
 
     // Images
     [[nodiscard]] virtual ResultValue<ImageHandle> ImageCreate(Size2Du Size, Format Format, ImageUsageFlags Usage) = 0;

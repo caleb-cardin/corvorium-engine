@@ -88,7 +88,8 @@ bool VulkanCore::Initialize(const RenderCreateParams& Params)
     }
     BufferManager = eastl::make_unique<VulkanBufferManager>(eastl::move(bufferRes.value()));
 
-    auto shaderCacheResult = VulkanShaderCache::Create(Device, Params.ShaderIncludePaths);
+    // Shader cache needs to be created after BindlessManager
+    auto shaderCacheResult = VulkanShaderCache::Create(this, Params.ShaderIncludePaths);
     if (!shaderCacheResult.has_value())
     {
         Teardown();
@@ -290,37 +291,29 @@ void VulkanCore::GetRenderTargetFormats(Format* Color, Format* Depth) const
     }
 }
 
-ResultValue<ShaderHandle> VulkanCore::ShaderCreate(const eastl::string& Name)
+ResultValue<ShaderStageHandle> VulkanCore::ShaderCreate(const eastl::string& File, const eastl::string& EntryPoint)
 {
-    const auto result = ShaderCache->GetOrCreateShader(Name);
-    if (result.has_value())
-    {
-        return result.value()->Handle;
-    }
-    return ResultError(RenderResult::InternalError);
+    return ShaderCache->GetOrCreateShader(File, EntryPoint);
 }
 
-void VulkanCore::ShaderDestroy(const ShaderHandle Shader)
+void VulkanCore::ShaderDestroy(const ShaderStageHandle Shader)
 {
     ShaderCache->DestroyShader(Shader);
 }
 
-ResultValue<PipelineHandle> VulkanCore::PipelineCreate(const GraphicsPipelineCreateParams& Params)
+ResultValue<ShaderProgramHandle> VulkanCore::ShaderProgramCreate(const ShaderProgramDesc& Desc)
 {
-    VulkanGraphicsPipelineCreateParams internalParams{};
-    internalParams.Core = this;
-    internalParams.ShaderCache = ShaderCache.get();
-    internalParams.PipelineCache = {nullptr};
-    internalParams.Layout = BindlessManager->GetPipelineLayout();
-    internalParams.External = Params;
+    return ShaderCache->CreateShaderProgram(Desc);
+}
 
-    ResultValue<VulkanPipeline> pipelineRes = VulkanPipeline::CreateGraphics(internalParams);
-    CRVM_LOG_RETURN_IF(!pipelineRes.has_value(), ResultError(RenderResult::InternalError), VulkanLogger, kError, "Pipeline creation failed.");
+ResultValue<ShaderProgramHandle> VulkanCore::ShaderProgramCreateFromFile(const eastl::string& File)
+{
+    return ShaderCache->CreateShaderProgramFromFile(File);
+}
 
-    auto [it, success] = Pipelines.try_emplace(pipelineRes.value().GetHandle(), eastl::move(pipelineRes.value()));
-    CRVM_ASSERT(success);
-
-    return it->second.GetHandle();
+void VulkanCore::ShaderProgramDestroy(const ShaderProgramHandle Program)
+{
+    return ShaderCache->DestroyShaderProgram(Program);
 }
 
 ResultValue<ImageHandle> VulkanCore::ImageCreate(const Size2Du Size, const Format Format, const ImageUsageFlags Usage)
@@ -556,16 +549,6 @@ ResultValue<DeviceAddress> VulkanCore::BufferGetDeviceAddress(const BufferHandle
     return BufferManager->GetBufferDeviceAddress(Handle, CurrentFrame);
 }
 
-const VulkanPipeline* VulkanCore::FindPipeline(PipelineHandle Pipeline)
-{
-    auto it = Pipelines.find(Pipeline);
-    if (it != Pipelines.end())
-    {
-        return &it->second;
-    }
-    return nullptr;
-}
-
 bool VulkanCore::InitInstance()
 {
     VulkanDispatch.init();
@@ -720,8 +703,9 @@ RenderResult VulkanCore::InitDevice(const eastl::vector<vk::DeviceQueueCreateInf
 
     // Extensions
 
-    static constexpr eastl::array<const char*, 1> reqDeviceExtNames{
-        VK_KHR_SWAPCHAIN_EXTENSION_NAME
+    static constexpr eastl::array<const char*, 2> reqDeviceExtNames{
+        VK_KHR_SWAPCHAIN_EXTENSION_NAME,
+        VK_EXT_SHADER_OBJECT_EXTENSION_NAME
     };
     static constexpr eastl::array<const char*, 8> optDeviceExtNames{
         VK_EXT_MEMORY_BUDGET_EXTENSION_NAME,
@@ -907,7 +891,6 @@ void VulkanCore::Teardown()
         const vk::Result res = Device.waitIdle();
         CRVM_ASSERT(res == vk::Result::eSuccess);
 
-        Pipelines.clear();
         ShaderCache.reset();
         BufferManager.reset();
         BindlessManager.reset();

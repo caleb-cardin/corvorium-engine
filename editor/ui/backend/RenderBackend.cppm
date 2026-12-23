@@ -52,7 +52,7 @@ private:
     using ContextMapType = eastl::vector_map<Windowing::WindowId, eastl::unique_ptr<RenderBackendData>>;
     Rendering::Renderer* pRenderer{nullptr};
     ContextMapType ContextMap{};
-    Rendering::PipelineHandle UIPipeline{};
+    Rendering::ShaderProgramHandle UIProgram{};
 
     void UpdateTextures(const ImDrawData* DrawData) const;
 
@@ -67,17 +67,10 @@ RenderBackend::RenderBackend(Rendering::Renderer* Renderer)
     : pRenderer{Renderer}
 {
     auto* renderCore = pRenderer->GetCore();
-    auto shaderRes = renderCore->ShaderCreate("ui/UIShader");
-    CRVM_ASSERT(shaderRes.has_value());
+    auto programRes = renderCore->ShaderProgramCreateFromFile("ui/UIShader");
+    CRVM_ASSERT(programRes.has_value());
 
-    Rendering::GraphicsPipelineCreateParams params{};
-    params.Module = shaderRes.value();
-    params.ColorBlend = Rendering::ColorBlendType::Alpha;
-    params.ColorBlend = Rendering::ColorBlendType::Alpha;
-    params.DepthTest = Rendering::DepthTestType::Disabled;
-    auto pipelineRes = renderCore->PipelineCreate(params);
-    CRVM_ASSERT(pipelineRes.has_value());
-    UIPipeline = pipelineRes.value();
+    UIProgram = programRes.value();
 }
 
 RenderBackend::~RenderBackend()
@@ -202,7 +195,15 @@ void RenderBackend::Render(const Windowing::WindowId Window)
     CRVM_ASSERT(success);
     cmdBuffer.BeginRendering(Rendering::RenderBeginOp::Load);
 
-    cmdBuffer.BindGraphicsPipeline(UIPipeline);
+    static constexpr Rendering::RenderState kUIRenderState {
+        Rendering::PrimitiveType::TriangleList,
+        Rendering::DepthTestType::Disabled,
+        Rendering::ColorBlendType::Alpha,
+        Rendering::CullMode::None,
+        Rendering::FillMode::Face
+    };
+    cmdBuffer.SetRenderState(kUIRenderState);
+    cmdBuffer.BindShaderProgram(UIProgram);
     cmdBuffer.BindIndexBuffer(bd->IndexArray.GetHandle(), Rendering::IndexBufferType::u16);
 
     // Update transform

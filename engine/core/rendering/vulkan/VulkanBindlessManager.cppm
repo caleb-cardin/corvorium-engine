@@ -40,6 +40,7 @@ public:
 
     [[nodiscard]] vk::DescriptorSet GetDescriptorSet() const {return DescriptorSet;}
     [[nodiscard]] vk::DescriptorSetLayout GetDescriptorSetLayout() const {return DescriptorSetLayout;}
+    [[nodiscard]] vk::PushConstantRange GetPushConstantRange() const {return PushConstantRange;}
     [[nodiscard]] vk::PipelineLayout GetPipelineLayout() const {return PipelineLayout;}
 
     [[nodiscard]] ResultValue<ImageHandle> CreateImage(const ImageCreateParams& Params);

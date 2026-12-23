@@ -42,6 +42,8 @@ export enum class RenderResult {
     ResourceNotFound,
 
     ShaderCompilationFailure,
+    ShaderInterfaceMismatch,
+
     InternalError
 };
 
@@ -51,7 +53,8 @@ using ResultValue = Error::ResultValueType<V, RenderResult>;
 using ResultError = Error::ResultErrorType<RenderResult>;
 
 export namespace Internal {
-struct Shader {};
+struct ShaderStage {};
+struct ShaderProgram {};
 
 struct Buffer {};
 
@@ -59,14 +62,13 @@ struct Image {};
 
 struct Mesh {};
 
-struct Pipeline {};
 }
 
-export using ShaderHandle = HandleType<Internal::Shader>;
+export using ShaderStageHandle = HandleType<Internal::ShaderStage>;
+export using ShaderProgramHandle = HandleType<Internal::ShaderProgram>;
 export using BufferHandle = HandleType<Internal::Buffer>;
 export using ImageHandle = HandleType<Internal::Image>;
 export using MeshHandle = HandleType<Internal::Mesh>;
-export using PipelineHandle = HandleType<Internal::Pipeline>;
 
 export enum class RenderBeginOp : u8 {
     Clear,
@@ -74,29 +76,56 @@ export enum class RenderBeginOp : u8 {
 };
 
 export enum class PrimitiveType : u8 {
-    Default,
+    TriangleList,
     PointList,
-    TriangleList = Default
+    Default = TriangleList
 };
 
 export enum class DepthTestType : u8 {
-    Default,
-    Disabled = Default,
+    Disabled,
     Opaque,
-    Transparent
+    Transparent,
+    Default = Disabled
 };
 
 export enum class ColorBlendType : u8 {
     None,
     Alpha,
-    Additive
+    Additive,
+    Default = None
 };
 
-export struct CRVM_API GraphicsPipelineCreateParams {
-    ShaderHandle Module;
-    PrimitiveType Primitive;
-    DepthTestType DepthTest;
-    ColorBlendType ColorBlend;
+export enum class CullMode : u8 {
+    None,
+    FrontFace,
+    BackFace,
+    Default = None
+};
+
+export enum class FillMode : u8 {
+    Point,
+    Line,
+    Face,
+    Default = Face
+};
+
+export struct CRVM_API RenderState {
+    PrimitiveType Primitive{PrimitiveType::Default};
+    DepthTestType DepthTest{DepthTestType::Default};
+    ColorBlendType ColorBlend{ColorBlendType::Default};
+    CullMode Cull{CullMode::Default};
+    FillMode Fill{FillMode::Default};
+    bool operator==(const RenderState&) const = default;
+};
+
+export struct CRVM_API ShaderProgramDesc {
+    ShaderStageHandle Vertex{};
+    ShaderStageHandle TessHull{};
+    ShaderStageHandle TessDomain{};
+    ShaderStageHandle Geometry{};
+    ShaderStageHandle Task{};
+    ShaderStageHandle Mesh{};
+    ShaderStageHandle Fragment{};
 };
 
 export enum class SamplerPreset : u8 {

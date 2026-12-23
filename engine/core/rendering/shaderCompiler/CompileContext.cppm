@@ -1,13 +1,13 @@
 // Copyright © 2026 Caleb Cardin. All rights reserved.
 module;
+#include <expected>
+
 #include "EASTL/string.h"
-#include "EASTL/vector.h"
 
 #include "slang/slang.h"
 #include "slang/slang-com-ptr.h"
 export module ShaderCompiler:CompileContext;
 import :Types;
-import :ShaderProgram;
 
 namespace Corvorium::ShaderCompiler {
 export class CompileContext {
@@ -19,14 +19,15 @@ public:
     CompileContext& operator=(CompileContext&&) noexcept = default;
     ~CompileContext() = default;
 
-    [[nodiscard]] ResultValue<ShaderProgram> Compile(const eastl::string& FilePath) const;
+    [[nodiscard]] ResultValue<CompiledShader> CompileShader(const eastl::string& ShaderFile) const;
 
 private:
     friend class Compiler;
 
     Slang::ComPtr<slang::ISession> Session{nullptr};
 
-    [[nodiscard]] ResultValue<BindlessShaderReflection> BindlessReflect(Slang::ComPtr<slang::IComponentType>& LinkedProgram) const;
-    static [[nodiscard]] ShaderPipelineType GetShaderPipeline(slang::ProgramLayout* ProgramLayout);
+    static ShaderCompilerResult ReflectCompiledShader(const Slang::ComPtr<slang::IComponentType>& InLinked,
+                                                      const Slang::ComPtr<slang::IBlob>& ByteCode,
+                                                      CompiledShader& OutCompiled);
 };
 }

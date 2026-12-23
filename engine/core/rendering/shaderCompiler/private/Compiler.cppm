@@ -70,6 +70,10 @@ ResultValue<CompileContext> Compiler::CreateCompileContext(const EnvironmentSett
     scalarLayoutEntry.name = slang::CompilerOptionName::GLSLForceScalarLayout;
     scalarLayoutEntry.value.intValue0 = 1;
 
+    slang::CompilerOptionEntry& useVkName = compilerOptions.emplace_back();
+    useVkName.name = slang::CompilerOptionName::VulkanUseEntryPointName;
+    useVkName.value.intValue0 = 1;
+
     sessionDesc.compilerOptionEntryCount = static_cast<u32>(compilerOptions.size());
     sessionDesc.compilerOptionEntries = compilerOptions.data();
 
@@ -77,7 +81,7 @@ ResultValue<CompileContext> Compiler::CreateCompileContext(const EnvironmentSett
     SlangResult res = g_pGlobalSession->createSession(sessionDesc, context.Session.writeRef());
 
     CRVM_LOG_RETURN_IF(SLANG_FAILED(res),
-                       ResultError(ShaderCompilerError::InitializationError),
+                       ResultError(ShaderCompilerResult::InitializationError),
                        ShaderCompilerLogger,
                        kError,
                        "Failed to initialize shader compile context.")

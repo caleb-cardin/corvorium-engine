@@ -12,11 +12,9 @@ target_sources(CorvoriumEngine
         CompileContext.cppm
         ShaderCompilerTypes.cppm
         ShaderCompilerUtils.cppm
-        ShaderProgram.cppm
         PRIVATE FILE_SET shader_compiler_impl TYPE CXX_MODULES FILES
         private/Compiler.cppm
         private/CompileContext.cppm
         private/ConversionHelpers.cppm
-        private/ShaderProgram.cppm
 )
 

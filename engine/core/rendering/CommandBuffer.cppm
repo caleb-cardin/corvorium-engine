@@ -29,7 +29,9 @@ public:
     void BeginRendering(RenderBeginOp BeginOp) const;
     void BeginRendering(const RenderTarget& Target, RenderBeginOp BeginOp);
 
-    void BindGraphicsPipeline(PipelineHandle Pipeline) const;
+    void SetRenderState(const RenderState& NewState) const;
+
+    void BindShaderProgram(ShaderProgramHandle Program);
     void BindIndexBuffer(BufferHandle IndexBuffer, IndexBufferType Type = IndexBufferType::u32) const;
 
     void PushData(Shader::GPUPtr<Shader::FrameData> Frame, Shader::GPUPtr<void> Draw) const;
@@ -43,7 +45,7 @@ public:
 
     void EndRendering() const;
     void EndRendering(const RenderTarget& Target);
-    [[nodiscard]] bool End() const;
+    [[nodiscard]] bool End();
 
 private:
     friend class Vulkan::VulkanCore;

@@ -44,19 +44,14 @@ void CommandBuffer::BeginRendering(const RenderTarget& Target, const RenderBegin
     CB_CALL(BeginRendering, Target, BeginOp);
 }
 
-void CommandBuffer::EndRendering() const
+void CommandBuffer::SetRenderState(const RenderState& NewState) const
 {
-    CB_CALL(EndRendering);
+    CB_CALL(SetRenderState, NewState);
 }
 
-void CommandBuffer::EndRendering(const RenderTarget& Target)
+void CommandBuffer::BindShaderProgram(const ShaderProgramHandle Program)
 {
-    CB_CALL(EndRendering, Target);
-}
-
-void CommandBuffer::BindGraphicsPipeline(PipelineHandle Pipeline) const
-{
-    CB_CALL(BindGraphicsPipeline, Pipeline);
+    CB_CALL(BindShaderProgram, Program);
 }
 
 void CommandBuffer::BindIndexBuffer(BufferHandle IndexBuffer, const IndexBufferType Type) const
@@ -94,7 +89,17 @@ void CommandBuffer::Draw(const u32 Count) const
     CB_CALL(Draw, Count);
 }
 
-bool CommandBuffer::End() const
+void CommandBuffer::EndRendering() const
+{
+    CB_CALL(EndRendering);
+}
+
+void CommandBuffer::EndRendering(const RenderTarget& Target)
+{
+    CB_CALL(EndRendering, Target);
+}
+
+bool CommandBuffer::End()
 {
     return CB_CALL_RET(End);
 }

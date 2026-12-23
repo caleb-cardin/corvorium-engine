@@ -1,7 +1,7 @@
 // Copyright © 2026 Caleb Cardin. All rights reserved.
 module;
-#include "EASTL/optional.h"
 #include "EASTL/string.h"
+#include "EASTL/string_hash_map.h"
 #include "EASTL/vector.h"
 export module ShaderCompiler:Types;
 import ResultValue;
@@ -9,7 +9,7 @@ import TypeDefs;
 import RenderingCommon;
 
 namespace Corvorium::ShaderCompiler {
-export enum class ShaderCompilerError : u32 {
+export enum class ShaderCompilerResult : u32 {
     Success,
     InitializationError,
     ShaderCompileFailure,
@@ -19,9 +19,9 @@ export enum class ShaderCompilerError : u32 {
 };
 
 export template<typename T>
-using ResultValue = Error::ResultValueType<T, ShaderCompilerError>;
+using ResultValue = Error::ResultValueType<T, ShaderCompilerResult>;
 
-export using ResultError = Error::ResultErrorType<ShaderCompilerError>;
+export using ResultError = Error::ResultErrorType<ShaderCompilerResult>;
 
 export enum class OptimizationLevel {
     None,
@@ -49,32 +49,44 @@ export struct EnvironmentSettings {
 
 export const EnvironmentSettings kDefaultEnvironmentSettings{};
 
-export enum class ShaderPipelineType : u8 {
-    Unknown,
-    Rasterization,
-    Mesh,
-    Raytracing,
-    Compute
+export struct StageVariable {
+    eastl::string Name;
+    u32 Location;
+
+    enum class ScalarType : u8 {
+        None,
+        Void,
+        Bool,
+        Int8, Uint8,
+        Int16, Uint16,
+        Int32, Uint32,
+        Int64, Uint64,
+        Float16, Float32, Float64,
+        IntPtr, UintPtr,
+    } Type;
+
+    u8 Rows{};
+    u8 Columns{};
+
+    bool operator==(const StageVariable& Other) const
+    {
+        return /*explicitly dont check that names match.*/
+                Location == Other.Location
+                && Type == Other.Type
+                && Rows == Other.Rows
+                && Columns == Other.Columns;
+    }
 };
 
-export struct BindlessShaderReflection {
-public:
+export struct CompiledShaderEntryPoint {
+    eastl::string Name;
+    Rendering::ShaderStageFlagBits Stage;
+    eastl::vector<u8> ByteCode;
+    eastl::vector<StageVariable> Inputs;
+    eastl::vector<StageVariable> Outputs;
+};
 
-    struct EntryPoint {
-        eastl::string Name;
-        Rendering::ShaderStageFlagBits Stage;
-    };
-
-    BindlessShaderReflection() = default;
-    BindlessShaderReflection(const BindlessShaderReflection&) = delete;
-    BindlessShaderReflection& operator=(const BindlessShaderReflection&) = delete;
-
-    BindlessShaderReflection(BindlessShaderReflection&&) noexcept = default;
-    BindlessShaderReflection& operator=(BindlessShaderReflection&&) noexcept = default;
-
-    ~BindlessShaderReflection() = default;
-
-    ShaderPipelineType Type{ShaderPipelineType::Unknown};
-    eastl::vector<EntryPoint> EntryPoints{};
+export struct CompiledShader {
+    eastl::string_hash_map<CompiledShaderEntryPoint> EntryPoints;
 };
 }

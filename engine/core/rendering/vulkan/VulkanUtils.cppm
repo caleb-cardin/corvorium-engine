@@ -36,11 +36,14 @@ enum class Requirement : u8 {
     Required,
     Optional
 };
+
 // Enum, Member, vulkan feature name, req/opt
 // clang-format off
 #define CRVM_VK_FEATURE_LIST(_macro) \
     _macro(ShaderInt64,                         vk::PhysicalDeviceFeatures2,        features.shaderInt64,                               Required, nullptr, 0) \
     _macro(ShaderInt16,                         vk::PhysicalDeviceFeatures2,        features.shaderInt16,                               Required, nullptr, 0) \
+    _macro(TesselationShader,                   vk::PhysicalDeviceFeatures2,        features.tessellationShader,                        Optional, nullptr, 0) \
+    _macro(GeometryShader,                      vk::PhysicalDeviceFeatures2,        features.geometryShader,                            Optional, nullptr, 0) \
     _macro(SamplerAnisotropy,                   vk::PhysicalDeviceFeatures2,        features.samplerAnisotropy,                         Optional, nullptr, 0) \
     _macro(FillModeNonSolid,                    vk::PhysicalDeviceFeatures2,        features.fillModeNonSolid,                          Required, nullptr, 0) \
     _macro(TextureArrayDynamicIndexing,         vk::PhysicalDeviceFeatures2,        features.shaderSampledImageArrayDynamicIndexing,    Required, nullptr, 0) \
@@ -64,15 +67,20 @@ enum class Requirement : u8 {
     _macro(Synchronization2,                    vk::PhysicalDeviceVulkan13Features, synchronization2,       Required, nullptr, 0) \
     _macro(Maintenance5,                        vk::PhysicalDeviceVulkan14Features, maintenance5,           Optional, nullptr, VK_VERSION_1_4) \
     _macro(Maintenance6,                        vk::PhysicalDeviceVulkan14Features, maintenance6,           Optional, nullptr, VK_VERSION_1_4) \
+    _macro(ShaderObject,                 vk::PhysicalDeviceShaderObjectFeaturesEXT, shaderObject,           Required, VK_EXT_SHADER_OBJECT_EXTENSION_NAME, 0) \
+    _macro(TaskShader,                     vk::PhysicalDeviceMeshShaderFeaturesEXT, taskShader,             Optional, VK_EXT_MESH_SHADER_EXTENSION_NAME, 0) \
+    _macro(MeshShader,                     vk::PhysicalDeviceMeshShaderFeaturesEXT, meshShader,             Optional, VK_EXT_MESH_SHADER_EXTENSION_NAME, 0) \
     _macro(RayQuery,                         vk::PhysicalDeviceRayQueryFeaturesKHR, rayQuery,               Optional, VK_KHR_RAY_QUERY_EXTENSION_NAME, 0) \
     _macro(AccelStruct,         vk::PhysicalDeviceAccelerationStructureFeaturesKHR, accelerationStructure,  Optional, VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME, 0) \
     _macro(RayTracingPipeline,     vk::PhysicalDeviceRayTracingPipelineFeaturesKHR, rayTracingPipeline,     Optional, VK_KHR_RAY_TRACING_PIPELINE_EXTENSION_NAME, 0) \
-    _macro(NullDescriptor,                vk::PhysicalDeviceRobustness2FeaturesEXT, nullDescriptor,         Optional, VK_KHR_ROBUSTNESS_2_EXTENSION_NAME, 0)
+    _macro(NullDescriptor,                vk::PhysicalDeviceRobustness2FeaturesKHR, nullDescriptor,         Optional, VK_KHR_ROBUSTNESS_2_EXTENSION_NAME, 0)
 // clang-format on
 
 using FeatureChain = vk::StructureChain<
-    vk::PhysicalDeviceFeatures2, vk::PhysicalDeviceVulkan11Features, vk::PhysicalDeviceVulkan12Features, vk::PhysicalDeviceVulkan13Features, vk::PhysicalDeviceVulkan14Features,
-    vk::PhysicalDeviceRayQueryFeaturesKHR, vk::PhysicalDeviceAccelerationStructureFeaturesKHR, vk::PhysicalDeviceRayTracingPipelineFeaturesKHR,
+    vk::PhysicalDeviceFeatures2, vk::PhysicalDeviceVulkan11Features, vk::PhysicalDeviceVulkan12Features, vk::PhysicalDeviceVulkan13Features,
+    vk::PhysicalDeviceVulkan14Features,
+    vk::PhysicalDeviceShaderObjectFeaturesEXT, vk::PhysicalDeviceMeshShaderFeaturesEXT, vk::PhysicalDeviceRayQueryFeaturesKHR,
+    vk::PhysicalDeviceAccelerationStructureFeaturesKHR, vk::PhysicalDeviceRayTracingPipelineFeaturesKHR,
     vk::PhysicalDeviceRobustness2FeaturesKHR
 >;
 
@@ -96,7 +104,6 @@ inline constexpr FeatureDescription kFeatures[] = {
     CRVM_VK_FEATURE_LIST(CRVM_VK_FEATURE_DESC)
 #undef CRVM_VK_FEATURE_DESC
 };
-
 }
 
 namespace Util {
@@ -170,13 +177,13 @@ void GetSupportedRenderTargetFormats(vk::PhysicalDevice PhysicalDevice, vk::Form
 // Conversions
 // ======================================================
 
-inline vk::Extent2D ToVulkanExtent(const Size2Du Size) {return {Size.X, Size.Y};}
-inline vk::Extent3D ToVulkanExtent(const Size3Du Size) {return {Size.X, Size.Y, Size.Z};}
-inline vk::Extent3D AugmentExtent(const vk::Extent2D Size) {return {Size.width, Size.height, 1};}
+inline vk::Extent2D ToVulkanExtent(const Size2Du Size) { return {Size.X, Size.Y}; }
+inline vk::Extent3D ToVulkanExtent(const Size3Du Size) { return {Size.X, Size.Y, Size.Z}; }
+inline vk::Extent3D AugmentExtent(const vk::Extent2D Size) { return {Size.width, Size.height, 1}; }
 
-inline vk::Offset2D ToVulkanOffset(const Offset2D Offset) {return {Offset.X, Offset.Y};}
-inline vk::Offset3D ToVulkanOffset(const Offset3D Offset) {return {Offset.X, Offset.Y, Offset.X};}
-inline vk::Offset3D AugmentOffset(const vk::Offset2D Size) {return {Size.x, Size.y, 0};}
+inline vk::Offset2D ToVulkanOffset(const Offset2D Offset) { return {Offset.X, Offset.Y}; }
+inline vk::Offset3D ToVulkanOffset(const Offset3D Offset) { return {Offset.X, Offset.Y, Offset.X}; }
+inline vk::Offset3D AugmentOffset(const vk::Offset2D Size) { return {Size.x, Size.y, 0}; }
 
 inline vk::ImageUsageFlags ToVulkanType(const ImageUsageFlags Flags)
 {
@@ -234,6 +241,53 @@ inline vk::ShaderStageFlagBits ToVulkanType(ShaderStageFlagBits StageFlagBit)
         return vk::ShaderStageFlagBits::eVertex;
     }
     }
+}
+
+
+vk::PrimitiveTopology ToVulkanType(const PrimitiveType Primitive)
+{
+    switch (Primitive) {
+    case PrimitiveType::TriangleList:
+        return vk::PrimitiveTopology::eTriangleList;
+    case PrimitiveType::PointList:
+        return vk::PrimitiveTopology::ePointList;
+    default:
+        CRVM_ASSERT_MSG(false, "Unhandled Primitive type");
+        return {};
+    }
+
+}
+
+vk::CullModeFlags ToVulkanType(const CullMode Mode)
+{
+    switch (Mode) {
+    case CullMode::None:
+        return vk::CullModeFlagBits::eNone;
+    case CullMode::FrontFace:
+        return vk::CullModeFlagBits::eFront;
+    case CullMode::BackFace:
+        return vk::CullModeFlagBits::eBack;
+    default:
+        CRVM_ASSERT_MSG(false, "Unhandled Cull mode");
+        return {};
+    }
+
+}
+
+vk::PolygonMode ToVulkanType(const FillMode Mode)
+{
+    switch (Mode) {
+    case FillMode::Point:
+        return vk::PolygonMode::ePoint;
+    case FillMode::Line:
+        return vk::PolygonMode::eLine;
+    case FillMode::Face:
+        return vk::PolygonMode::eFill;
+    default:
+        CRVM_ASSERT_MSG(false, "Unhandled Fill mode");
+        return {};
+    }
+
 }
 
 vk::Format ToVulkanType(const Format InFormat)
@@ -420,7 +474,8 @@ constexpr u8 FormatTexelSize(const Format InFormat)
 
 const char* ToString(const Shader::BindlessResourceType Type)
 {
-    switch (Type) {
+    switch (Type)
+    {
     case Shader::BindlessResourceType::Texture2D:
         return "Texture2D";
     case Shader::BindlessResourceType::StorageTexture2D:
@@ -437,12 +492,12 @@ const char* ToString(const Shader::BindlessResourceType Type)
         CRVM_ASSERT_MSG(false, "Unexpected shader resource type.");
         return "";
     }
-
 }
 
 vk::IndexType ToVulkanType(const IndexBufferType InType)
 {
-    switch (InType) {
+    switch (InType)
+    {
     case IndexBufferType::u8:
         return vk::IndexType::eUint8;
     case IndexBufferType::u16:
@@ -453,8 +508,6 @@ vk::IndexType ToVulkanType(const IndexBufferType InType)
         CRVM_ASSERT_MSG(false, "Unexpected index buffer type.");
         return {};
     }
-
 }
-
 }
 }

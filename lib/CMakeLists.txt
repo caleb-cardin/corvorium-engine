@@ -13,7 +13,6 @@ add_subdirectory(glm SYSTEM)
 target_compile_definitions(glm
         PUBLIC
         GLM_FORCE_DEPTH_ZERO_TO_ONE
-        GLM_FORCE_LEFT_HANDED
         GLM_FORCE_INLINE
 )
 

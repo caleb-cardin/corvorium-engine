@@ -34,7 +34,7 @@ private:
     struct TestCubeData {
         Rendering::Array<Shader::FrameData, Rendering::BufferType::HostVisible> FrameDatas{};
         Rendering::Array<Shader::TestCubeDrawParams, Rendering::BufferType::GPU> DrawParams{};
-        Rendering::PipelineHandle Pipeline{};
+        Rendering::ShaderProgramHandle Program{};
         Rendering::Array<Shader::ModelVertex, Rendering::BufferType::GPU> Vertices{};
         Rendering::Array<u32, Rendering::BufferType::GPU> Indices{};
         Rendering::ImageHandle Texture{};
@@ -60,20 +60,9 @@ EditorClient::EditorClient(Engine& Engine)
 
     auto* renderCore = ClientEngine.Render().GetCore();
 
-    auto shaderRes = renderCore->ShaderCreate("Test3");
-    CRVM_ASSERT(shaderRes.has_value());
-
-    Rendering::GraphicsPipelineCreateParams params{};
-    params.Module = shaderRes.value();
-    params.ColorBlend = Rendering::ColorBlendType::Alpha;
-    params.DepthTest = Rendering::DepthTestType::Opaque;
-    params.Primitive = Rendering::PrimitiveType::TriangleList;
-
-    auto pipelineRes = renderCore->PipelineCreate(params);
-    CRVM_ASSERT(pipelineRes.has_value());
-    TestData.Pipeline = eastl::move(pipelineRes.value());
-
-    renderCore->ShaderDestroy(shaderRes.value());
+    auto programRes = renderCore->ShaderProgramCreateFromFile("Test3");
+    CRVM_ASSERT(programRes.has_value());
+    TestData.Program = eastl::move(programRes.value());
 
     auto resolveRes = ClientEngine.VFS().ResolveVirtualPath("models://TestCube.glb");
     CRVM_ASSERT(resolveRes.has_value());
@@ -180,7 +169,16 @@ void EditorClient::Render()
 
         cb.BeginRendering(MainRenderTarget, Rendering::RenderBeginOp::Clear);
 
-        cb.BindGraphicsPipeline(TestData.Pipeline);
+        static constexpr Rendering::RenderState kTestCubeState  {
+            Rendering::PrimitiveType::TriangleList,
+            Rendering::DepthTestType::Opaque,
+            Rendering::ColorBlendType::Alpha,
+            Rendering::CullMode::BackFace,
+            Rendering::FillMode::Face
+        };
+
+        cb.SetRenderState(kTestCubeState);
+        cb.BindShaderProgram(TestData.Program);
         cb.BindIndexBuffer(TestData.Indices.GetHandle());
 
         cb.PushData(TestData.FrameDatas.Ptr(current), TestData.DrawParams.Ptr().VoidCast());

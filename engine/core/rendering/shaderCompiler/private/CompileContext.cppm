@@ -1,10 +1,10 @@
 // Copyright © 2026 Caleb Cardin. All rights reserved.
 module;
 
+#include <slang/slang.h>
+
 #include "common/Assert.hpp"
 #include "common/Logging.hpp"
-
-#include "shaders/Bindless.hpp"
 
 #include "slang/slang.h"
 #include "slang/slang-com-ptr.h"
@@ -17,324 +17,222 @@ module;
 module ShaderCompiler:CompileContextImpl;
 import :CompileContext;
 import :ConversionHelpers;
-import :ShaderProgram;
+
 import :Utils;
 import Flags;
 
 namespace Corvorium::ShaderCompiler {
-// TODO bindless refactor
-
-ResultValue<ShaderProgram> CompileContext::Compile(const eastl::string& FilePath) const
+ResultValue<CompiledShader> CompileContext::CompileShader(const eastl::string& ShaderFile) const
 {
     CRVM_ASSERT(Session.get());
     Slang::ComPtr<slang::IBlob> diagnostics;
-    Slang::ComPtr<slang::IModule> module{Session->loadModule(FilePath.c_str(), diagnostics.writeRef())};
+    const Slang::ComPtr<slang::IModule> module{Session->loadModule(ShaderFile.c_str(), diagnostics.writeRef())};
     CRVM_LOG_RETURN_IF(!module,
-                       ResultError(ShaderCompilerError::ShaderCompileFailure),
+                       ResultError(ShaderCompilerResult::ShaderCompileFailure),
                        ShaderCompilerLogger,
                        kError,
                        "Failed to load shader module: {}",
                        reinterpret_cast<const char*>(diagnostics->getBufferPointer()));
 
+    CompiledShader compiledShader{};
     i32 entryPointCount = module->getDefinedEntryPointCount();
     eastl::vector<Slang::ComPtr<slang::IEntryPoint>> entryPoints{};
     entryPoints.reserve(entryPointCount);
+    compiledShader.EntryPoints.reserve(entryPointCount);
     for (i32 i = 0; i < entryPointCount; ++i)
     {
         Slang::ComPtr<slang::IEntryPoint> entry{nullptr};
         SlangResult res = module->getDefinedEntryPoint(i, entry.writeRef());
         CRVM_LOG_CONTINUE_IF(SLANG_FAILED(res), ShaderCompilerLogger, kError, "Failed to get defined shader entry point.");
-        entryPoints.emplace_back(eastl::move(entry));
+
+        auto* entryComponent = static_cast<slang::IComponentType*>(entry.get());
+        Slang::ComPtr<slang::IComponentType> composite{nullptr};
+        res = Session->createCompositeComponentType(
+            &entryComponent,
+            1,
+            composite.writeRef(),
+            diagnostics.writeRef());
+        CRVM_LOG_RETURN_IF(SLANG_FAILED(res),
+                           ResultError(ShaderCompilerResult::ShaderCompileFailure),
+                           ShaderCompilerLogger,
+                           kError,
+                           "Failed to compose shader: {}",
+                           reinterpret_cast<const char*>(diagnostics->getBufferPointer()));
+
+        Slang::ComPtr<slang::IComponentType> linkedProg{nullptr};
+        res = composite->link(linkedProg.writeRef(), diagnostics.writeRef());
+        CRVM_LOG_RETURN_IF(SLANG_FAILED(res),
+                           ResultError(ShaderCompilerResult::ShaderCompileFailure),
+                           ShaderCompilerLogger,
+                           kError,
+                           "Failed to link shader program: {}",
+                           reinterpret_cast<const char*>(diagnostics->getBufferPointer()));
+
+        Slang::ComPtr<slang::IBlob> byteCodeBlob{nullptr};
+        res = linkedProg->getEntryPointCode(0, 0, byteCodeBlob.writeRef(), diagnostics.writeRef());
+        CRVM_LOG_RETURN_IF(SLANG_FAILED(res),
+                           ResultError(ShaderCompilerResult::ShaderCompileFailure),
+                           ShaderCompilerLogger,
+                           kError,
+                           "Failed to get shader byte code: {}",
+                           reinterpret_cast<const char*>(diagnostics->getBufferPointer()));
+
+        const auto reflectRes = ReflectCompiledShader(linkedProg, byteCodeBlob, compiledShader);
+        if (reflectRes != ShaderCompilerResult::Success) return ResultError(reflectRes);
     }
 
-    eastl::vector<slang::IComponentType*> components;
-    components.emplace_back(module.get());
-    for (const auto& entry: entryPoints)
-    {
-        components.emplace_back(static_cast<slang::IComponentType*>(entry.get()));
-    }
-
-    Slang::ComPtr<slang::IComponentType> composite{nullptr};
-    SlangResult res = Session->createCompositeComponentType(
-        components.data(),
-        static_cast<SlangInt>(components.size()),
-        composite.writeRef(),
-        diagnostics.writeRef());
-    CRVM_LOG_RETURN_IF(SLANG_FAILED(res),
-                       ResultError(ShaderCompilerError::ShaderCompileFailure),
-                       ShaderCompilerLogger,
-                       kError,
-                       "Failed to compose shader: {}",
-                       reinterpret_cast<const char*>(diagnostics->getBufferPointer()));
-
-    Slang::ComPtr<slang::IComponentType> linkedProg{nullptr};
-    res = composite->link(linkedProg.writeRef(), diagnostics.writeRef());
-    CRVM_LOG_RETURN_IF(SLANG_FAILED(res),
-                       ResultError(ShaderCompilerError::ShaderCompileFailure),
-                       ShaderCompilerLogger,
-                       kError,
-                       "Failed to link shader program: {}",
-                       reinterpret_cast<const char*>(diagnostics->getBufferPointer()));
-
-    Slang::ComPtr<slang::IBlob> byteCodeBlob{nullptr};
-    res = linkedProg->getTargetCode(0, byteCodeBlob.writeRef(), diagnostics.writeRef());
-    CRVM_LOG_RETURN_IF(SLANG_FAILED(res),
-                       ResultError(ShaderCompilerError::ShaderCompileFailure),
-                       ShaderCompilerLogger,
-                       kError,
-                       "Failed to get shader byte code: {}",
-                       reinterpret_cast<const char*>(diagnostics->getBufferPointer()));
-
-    ShaderProgram shader;
-    shader.ByteCode.resize(byteCodeBlob->getBufferSize());
-    std::memcpy(shader.ByteCode.data(), byteCodeBlob->getBufferPointer(), byteCodeBlob->getBufferSize());
-
-    ResultValue<BindlessShaderReflection> result = BindlessReflect(linkedProg);
-    CRVM_LOG_RETURN_IF(!result.has_value(), ResultError(result.error()), ShaderCompilerLogger, kError, "Shader reflection failed.");
-    shader.ReflectionLayout = eastl::move(result.value());
-
-    return shader;
+    return compiledShader;
 }
 
-ResultValue<BindlessShaderReflection> CompileContext::BindlessReflect(Slang::ComPtr<slang::IComponentType>& LinkedProgram) const
+static StageVariable::ScalarType GetScalarType(const slang::TypeReflection::ScalarType Type)
+{
+    switch (Type)
+    {
+    case slang::TypeReflection::None:
+        return StageVariable::ScalarType::None;
+    case slang::TypeReflection::Void:
+        return StageVariable::ScalarType::Void;
+    case slang::TypeReflection::Bool:
+        return StageVariable::ScalarType::Bool;
+    case slang::TypeReflection::Int32:
+        return StageVariable::ScalarType::Int32;
+    case slang::TypeReflection::UInt32:
+        return StageVariable::ScalarType::Uint32;
+    case slang::TypeReflection::Int64:
+        return StageVariable::ScalarType::Int64;
+    case slang::TypeReflection::UInt64:
+        return StageVariable::ScalarType::Uint64;
+    case slang::TypeReflection::Float16:
+        return StageVariable::ScalarType::Float16;
+    case slang::TypeReflection::Float32:
+        return StageVariable::ScalarType::Float32;
+    case slang::TypeReflection::Float64:
+        return StageVariable::ScalarType::Float64;
+    case slang::TypeReflection::Int8:
+        return StageVariable::ScalarType::Int8;
+    case slang::TypeReflection::UInt8:
+        return StageVariable::ScalarType::Uint8;
+    case slang::TypeReflection::Int16:
+        return StageVariable::ScalarType::Int16;
+    case slang::TypeReflection::UInt16:
+        return StageVariable::ScalarType::Uint16;
+    case slang::TypeReflection::IntPtr:
+        return StageVariable::ScalarType::IntPtr;
+    case slang::TypeReflection::UIntPtr:
+        return StageVariable::ScalarType::UintPtr;
+    default:
+        CRVM_LOG(ShaderCompilerLogger, kError, "Unhandled scalar type");
+        return StageVariable::ScalarType::None;
+    }
+}
+
+static ShaderCompilerResult GetStageVariableRecurse(slang::VariableLayoutReflection* VarLayout,
+                                                    const u32 ParentLocation,
+                                                    const slang::ParameterCategory Category,
+                                                    eastl::vector<StageVariable>& OutVariables)
+{
+    if (const char* semName = VarLayout->getSemanticName())
+    {
+        if (const eastl::string_view semNameView = semName; semNameView.starts_with("SV_"))
+            return ShaderCompilerResult::Success;
+    }
+
+    const u32 location = ParentLocation + static_cast<u32>(VarLayout->getOffset(Category));
+
+    slang::TypeLayoutReflection* typeLayout = VarLayout->getTypeLayout();
+    switch (typeLayout->getKind())
+    {
+    case slang::TypeReflection::Kind::Struct:
+    {
+        const u32 fieldCount = typeLayout->getFieldCount();
+        for (u32 i = 0; i < fieldCount; ++i)
+        {
+            auto res = GetStageVariableRecurse(typeLayout->getFieldByIndex(i), location, Category, OutVariables);
+            if (res != ShaderCompilerResult::Success) return res;
+        }
+        break;
+    }
+    case slang::TypeReflection::Kind::Scalar:
+        [[fallthrough]];
+    case slang::TypeReflection::Kind::Vector:
+        [[fallthrough]];
+    case slang::TypeReflection::Kind::Matrix:
+    {
+        StageVariable var{};
+        var.Name = VarLayout->getName();
+        var.Location = location;
+        var.Type = GetScalarType(typeLayout->getScalarType());
+        var.Rows = static_cast<u8>(typeLayout->getRowCount());
+        var.Columns = static_cast<u8>(typeLayout->getColumnCount());
+        OutVariables.emplace_back(eastl::move(var));
+        break;
+    }
+    default:
+        CRVM_LOG(ShaderCompilerLogger, kError, "Unhandled variable kind");
+        return ShaderCompilerResult::InternalError;
+    }
+    return ShaderCompilerResult::Success;
+}
+
+ShaderCompilerResult CompileContext::ReflectCompiledShader(const Slang::ComPtr<slang::IComponentType>& InLinked,
+                                                           const Slang::ComPtr<slang::IBlob>& ByteCode,
+                                                           CompiledShader& OutCompiled)
 {
     Slang::ComPtr<slang::IBlob> diagnostics{};
-    slang::ProgramLayout* programLayout = LinkedProgram->getLayout(0, diagnostics.writeRef());
+    slang::ProgramLayout* programLayout = InLinked->getLayout(0, diagnostics.writeRef());
     CRVM_LOG_RETURN_IF(!programLayout,
-                       ResultError(ShaderCompilerError::ShaderCompileFailure),
+                       ShaderCompilerResult::ShaderCompileFailure,
                        ShaderCompilerLogger,
                        kError,
                        "Failed to get shader layout: {}",
                        reinterpret_cast<const char*>(diagnostics->getBufferPointer()));
 
-    BindlessShaderReflection reflect{};
+    const u32 entryPointCount = static_cast<u32>(programLayout->getEntryPointCount());
+    CRVM_LOG_RETURN_IF(entryPointCount != 1,
+                       ShaderCompilerResult::InternalError,
+                       ShaderCompilerLogger,
+                       kError,
+                       "Unexpected entry point count: {} != 1",
+                       entryPointCount);
 
-    reflect.Type = GetShaderPipeline(programLayout);
+    slang::EntryPointReflection* entryPoint = programLayout->getEntryPointByIndex(0);
 
-    u32 parameterCount = programLayout->getParameterCount();
-    for (u32 i = 0; i < parameterCount; ++i)
+    const char* entryPointName = entryPoint->getName();
+    CompiledShaderEntryPoint compiledEntry{};
+    compiledEntry.Name = entryPointName;
+    compiledEntry.Stage = FromSlangType(entryPoint->getStage());
+
+    //Shader Outputs
+    if (compiledEntry.Stage == ShaderStageFlagBits::Vertex)
     {
-        slang::VariableLayoutReflection* varLayout = programLayout->getParameterByIndex(i);
-        slang::TypeLayoutReflection* typeLayout = varLayout->getTypeLayout();
-        eastl::string name = varLayout->getName();
+        slang::VariableLayoutReflection* outVarLayout = entryPoint->getResultVarLayout();
+        CRVM_LOG_RETURN_IF(!outVarLayout,
+                           ShaderCompilerResult::InvalidShaderFile,
+                           ShaderCompilerLogger,
+                           kError,
+                           "Vertex shader returns void. 'out' parameters are unsupported, use a return struct instead.")
+        const auto res = GetStageVariableRecurse(outVarLayout, 0, slang::ParameterCategory::VaryingOutput, compiledEntry.Outputs);
+        if (res != ShaderCompilerResult::Success) return res;
+    }
 
-
-        slang::ParameterCategory paramCategory = typeLayout->getParameterCategory();
-        slang::TypeLayoutReflection* elemTypeLayout = typeLayout->getElementTypeLayout();
-        switch (paramCategory)
+    // Shader Inputs:
+    if (compiledEntry.Stage == ShaderStageFlagBits::Fragment)
+    {
+        const u32 parameterCount = entryPoint->getParameterCount();
+        for (u32 i = 0; i < parameterCount; ++i)
         {
-        case slang::ParameterCategory::DescriptorTableSlot:
-        {
-            u32 binding = static_cast<u32>(varLayout->getOffset(slang::ParameterCategory::DescriptorTableSlot));
-            u32 set = static_cast<u32>(varLayout->getBindingSpace(slang::ParameterCategory::DescriptorTableSlot));
-            CRVM_LOG_CONTINUE_IF(typeLayout->getKind() != slang::TypeReflection::Kind::Array,
-                                 ShaderCompilerLogger,
-                                 kError,
-                                 "Unexpected bindless global is not an array: {}",
-                                 name);
-            // FIXME - All these conformity checks are malformed.
-#if 0
-            CRVM_LOG_CONTINUE_IF(typeLayout->getElementCount() != SLANG_UNBOUNDED_SIZE,
-                                 ShaderCompilerLogger,
-                                 kError,
-                                 "Unexpected bindless global array is not unbounded: {}",
-                                 name);
-
-
-            Shader::BindlessResourceType type{};
-            switch (elemTypeLayout->getKind())
-            {
-            case slang::TypeReflection::Kind::Resource:
-            {
-
-                u32 checkShape = elemTypeLayout->getResourceShape() & SLANG_RESOURCE_BASE_SHAPE_MASK;
-                if (checkShape == SLANG_TEXTURE_2D)
-                {
-                    if (const SlangResourceAccess slangAccess = elemTypeLayout->getResourceAccess(); slangAccess == SLANG_RESOURCE_ACCESS_READ)
-                    {
-                        type = Shader::BindlessResourceType::Texture2D;
-                    }
-                    else if (slangAccess == SLANG_RESOURCE_ACCESS_READ_WRITE)
-                    {
-                        type = Shader::BindlessResourceType::StorageTexture2D;
-                    }
-                }
-                else if (checkShape == SLANG_TEXTURE_3D) type = Shader::BindlessResourceType::Texture3D;
-                else if (checkShape == SLANG_TEXTURE_CUBE) type = Shader::BindlessResourceType::TextureCube;
-                break;
-            }
-            case slang::TypeReflection::Kind::SamplerState:
-            {
-                type = Shader::BindlessResourceType::Sampler;
-                break;
-            }
-            default:
-            {
-                CRVM_LOG(ShaderCompilerLogger, kError, "Unexpected bindless global array has unexpected element type: {}", name);
-                return ResultError(ShaderCompilerError::ShaderReflectionFailure);
-            }
-            }
-
-            const Shader::BindlessDesc* it = eastl::find_if(
-                Shader::kBindlessArray.begin(),
-                Shader::kBindlessArray.end(),
-                [&](const Shader::BindlessDesc& Desc) {
-                    return Desc.Name == name;
-                });
-            CRVM_LOG_RETURN_IF(it == Shader::kBindlessArray.end(), ResultError(ShaderCompilerError::ShaderReflectionFailure), ShaderCompilerLogger, kError, "Unexpected bindless global array: {}", name);
-
-            if (it->Set != set || it->Binding != binding || it->Type != type)
-            {
-                CRVM_LOG(ShaderCompilerLogger, kError, "Expected bindless global array properties did not match: {}", name);
-                return ResultError(ShaderCompilerError::ShaderReflectionFailure);
-            }
-#endif
-        }
-        case slang::ParameterCategory::PushConstantBuffer:
-        {
-            auto offset = static_cast<u32>(varLayout->getOffset());
-            //CRVM_LOG_IF(offset != 0, ShaderCompilerLogger, kError, "Unexpected push constant '{}' with offset={}", name, offset);
-            auto size = static_cast<u32>(elemTypeLayout->getSize(slang::ParameterCategory::PushConstantBuffer));
-            //CRVM_LOG_IF(size != sizeof(Shader::PushData), ShaderCompilerLogger, kError, "Unexpected push constant '{}' with size={}", name, offset);
-
-            break;
-        }
-        default: break;
+            slang::VariableLayoutReflection* inVarLayout = entryPoint->getParameterByIndex(i);
+            const auto res = GetStageVariableRecurse(inVarLayout, 0, slang::ParameterCategory::VaryingInput, compiledEntry.Inputs);
+            if (res != ShaderCompilerResult::Success) return res;
         }
     }
 
-    u32 entryPointCount = static_cast<u32>(programLayout->getEntryPointCount());
-    for (u32 i = 0; i < entryPointCount; ++i)
-    {
-        BindlessShaderReflection::EntryPoint& newEntryPoint = reflect.EntryPoints.emplace_back();
-        slang::EntryPointReflection* entryPoint = programLayout->getEntryPointByIndex(i);
-        newEntryPoint.Name = entryPoint->getName();
-        newEntryPoint.Stage = FromSlangType(entryPoint->getStage());
-    }
+    auto [it, success] = OutCompiled.EntryPoints.try_emplace(entryPointName, eastl::move(compiledEntry));
+    CRVM_ASSERT(success);
 
-    return reflect;
-}
+    it->second.ByteCode.resize(ByteCode->getBufferSize());
+    std::memcpy(it->second.ByteCode.data(), ByteCode->getBufferPointer(), ByteCode->getBufferSize());
 
-ShaderPipelineType CompileContext::GetShaderPipeline(slang::ProgramLayout* ProgramLayout)
-{
-    static constexpr ShaderStageFlags RasterExclusiveFlags{
-        ShaderStageFlagBits::Vertex |
-        ShaderStageFlagBits::Domain |
-        ShaderStageFlagBits::Hull |
-        ShaderStageFlagBits::Geometry
-    };
-    static constexpr ShaderStageFlags MeshExclusiveFlags{
-        ShaderStageFlagBits::Mesh |
-        ShaderStageFlagBits::Task
-    };
-    static constexpr ShaderStageFlags RaytracingExclusiveFlags{
-        ShaderStageFlagBits::RtGen |
-        ShaderStageFlagBits::RtIntersect |
-        ShaderStageFlagBits::RtAnyHit |
-        ShaderStageFlagBits::RtClosestHit |
-        ShaderStageFlagBits::RtMiss |
-        ShaderStageFlagBits::RtCall
-    };
-    static constexpr ShaderStageFlags ComputeExclusiveFlags{
-        ShaderStageFlagBits::Compute
-    };
-
-    // Note: ordering of the elements of the following arrays needs to remain respective to each other.
-
-    static constexpr eastl::array<const ShaderStageFlags*, 4> ExclusiveFlags{
-        &RasterExclusiveFlags,
-        &MeshExclusiveFlags,
-        &RaytracingExclusiveFlags,
-        &ComputeExclusiveFlags,
-    };
-    static constexpr eastl::array<ShaderPipelineType, 4> Types{
-        ShaderPipelineType::Rasterization,
-        ShaderPipelineType::Mesh,
-        ShaderPipelineType::Rasterization,
-        ShaderPipelineType::Compute
-    };
-
-    ShaderPipelineType predictedType{ShaderPipelineType::Unknown};
-    ShaderStageFlags stages{ShaderStageFlagBits::None};
-
-    SlangUInt entryPointCount = ProgramLayout->getEntryPointCount();
-    eastl::multiset<ShaderStageFlagBits> stageBitSet{};
-    for (SlangUInt i = 0; i < entryPointCount; ++i)
-    {
-        slang::EntryPointReflection* entryPoint = ProgramLayout->getEntryPointByIndex(i);
-        ShaderStageFlagBits thisStage = FromSlangType(entryPoint->getStage());
-        stageBitSet.insert(thisStage);
-        stages |= thisStage;
-    }
-
-    for (u8 i = 0; const auto* exclusiveFlags: ExclusiveFlags)
-    {
-        if (predictedType == ShaderPipelineType::Unknown)
-        {
-            if (stages & *exclusiveFlags)
-            {
-                predictedType = Types[i];
-            }
-        }
-        else if (stages & *exclusiveFlags)
-        {
-            return ShaderPipelineType::Unknown;
-        }
-        ++i;
-    }
-
-    if (predictedType == ShaderPipelineType::Unknown)
-    {
-        // The only way this will be reached is if the shader file ONLY contains a fragment shader,
-        // as this is the only flag not exclusively grouped. Still an invalid file.
-        return ShaderPipelineType::Unknown;
-    }
-    else if (predictedType == ShaderPipelineType::Rasterization)
-    {
-        // Checking required counts
-        if (stageBitSet.count(ShaderStageFlagBits::Vertex) != 1 || //required
-            stageBitSet.count(ShaderStageFlagBits::Fragment) != 1 || //required
-            stageBitSet.count(ShaderStageFlagBits::Geometry) > 1) //optional
-        {
-            return ShaderPipelineType::Unknown;
-        }
-        // If either domain or hull, count of both must be one
-        if (stages & ShaderStageFlagBits::Domain || stages & ShaderStageFlagBits::Hull)
-        {
-            if (stageBitSet.count(ShaderStageFlagBits::Domain) != 1 || //required
-                stageBitSet.count(ShaderStageFlagBits::Hull) != 1) //required
-            {
-                return ShaderPipelineType::Unknown;
-            }
-        }
-    }
-    else if (predictedType == ShaderPipelineType::Mesh)
-    {
-        if (stageBitSet.count(ShaderStageFlagBits::Mesh) != 1 || //required
-            stageBitSet.count(ShaderStageFlagBits::Fragment) != 1 || //required
-            stageBitSet.count(ShaderStageFlagBits::Task) > 1) //optional
-        {
-            return ShaderPipelineType::Unknown;
-        }
-    }
-    else if (predictedType == ShaderPipelineType::Raytracing)
-    {
-        // Note: This assumes the count of other RT shaders is correct, since simple count checking isn't a robust way to check for this.
-        if (stageBitSet.count(ShaderStageFlagBits::RtGen) < 1 || //required
-            stageBitSet.count(ShaderStageFlagBits::Fragment) != 0) //invalid
-        {
-            return ShaderPipelineType::Unknown;
-        }
-    }
-    else if (predictedType == ShaderPipelineType::Compute)
-    {
-        if (stageBitSet.count(ShaderStageFlagBits::Compute) != 1 || //required
-            stageBitSet.count(ShaderStageFlagBits::Fragment) != 0) //invalid
-        {
-            return ShaderPipelineType::Unknown;
-        }
-    }
-
-    return predictedType;
+    return ShaderCompilerResult::Success;
 }
 }
