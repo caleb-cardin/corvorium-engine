@@ -21,17 +21,17 @@ public:
 
     void Mount(const PhysicalPath& PhysicalPath, const eastl::string& Name);
 
-    [[nodiscard]] ResultValue<ByteArray> ReadFile(const VirtualPath& Path) const;
+    [[nodiscard]] Result<ByteArray> ReadFile(const VirtualPath& Path) const;
 
-    [[nodiscard]] FileError WriteFile(const char* Path, const ByteArray& Bytes) const;
-    [[nodiscard]] FileError WriteFile(const eastl::string& Path, const ByteArray& Bytes) const;
+    [[nodiscard]] Status WriteFile(const char* Path, const ByteArray& Bytes) const;
+    [[nodiscard]] Status WriteFile(const eastl::string& Path, const ByteArray& Bytes) const;
 
-    [[nodiscard]] ResultValue<PhysicalPath> ResolveVirtualPath(const VirtualPath& Path) const;
+    [[nodiscard]] Result<PhysicalPath> ResolveVirtualPath(const VirtualPath& Path) const;
 
 private:
     eastl::unique_ptr<MountTable> pMountTable{nullptr};
     eastl::unique_ptr<IVFSBackend> pBackend{nullptr};
 
-    FileError Resolve(const VirtualPath& Path, VirtualPathInfo& PathInfo) const;
+    Status Resolve(const VirtualPath& Path, VirtualPathInfo& PathInfo) const;
 };
 }

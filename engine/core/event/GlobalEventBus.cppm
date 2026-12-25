@@ -111,9 +111,9 @@ public:
         LayeredEventCallbacks* callbacks{nullptr};
         if (!CallbackLayerMap.contains(hashIndex))
         {
-            auto res = CallbackLayerMap.insert(hashIndex);
-            CRVM_ASSERT(res.second);
-            callbacks = &res.first->second;
+            auto [it, success] = CallbackLayerMap.insert(hashIndex);
+            CRVM_ASSERT(success);
+            callbacks = &it->second;
         }
         else
         {
@@ -152,7 +152,7 @@ public:
             bool consumed = false;
             for (auto& data: layer.Data)
             {
-                if (!data.Cb.has_value()) continue;
+                if (!data.Cb) continue;
                 consumed = data.Cb.value()(&Event, data.UserData);
                 if (consumed) break;
             }

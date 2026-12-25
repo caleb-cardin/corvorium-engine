@@ -123,7 +123,7 @@ public:
 
     void SetRenderState(const RenderState& NewState)
     {
-        const bool force = !CurrentState.has_value();
+        const bool force = !CurrentState;
         if (force || CurrentState.value().Primitive != NewState.Primitive)
             CmdBuf.setPrimitiveTopology(Util::ToVulkanType(NewState.Primitive));
 
@@ -172,7 +172,7 @@ public:
     {
         auto* bufferMngr = Core->GetBufferManager();
         const auto res = bufferMngr->FindBuffer(IndexBuffer, Core->GetCurrentFrame());
-        CRVM_LOG_RETURN_IF(!res.has_value(), /*void*/;, VulkanLogger, kError, "Failed to bind index buffer: resource not found");
+        CRVM_LOG_RETURN_IF(!res, /*void*/;, VulkanLogger, kError, "Failed to bind index buffer: resource not found");
 
         const vk::Buffer buffer = res.value()->GetBuffer();
         CmdBuf.bindIndexBuffer(buffer, 0, Util::ToVulkanType(Type));
@@ -215,13 +215,13 @@ public:
 
     void Draw(const u32 Count) const
     {
-        CRVM_ASSERT(CurrentState.has_value());
+        CRVM_ASSERT(CurrentState);
         CmdBuf.draw(Count, 1, 0, 0);
     }
 
     void DrawIndexed(const u32 Count, const u32 First) const
     {
-        CRVM_ASSERT(CurrentState.has_value());
+        CRVM_ASSERT(CurrentState);
         CmdBuf.drawIndexed(Count, 1, First, 0, 0);
     }
 
@@ -283,7 +283,7 @@ private:
 
     [[nodiscard]] vk::Extent2D GetActiveExtent() const
     {
-        return RenderExtent.has_value() ? RenderExtent.value() : Swapchain->GetExtent();
+        return RenderExtent ? RenderExtent.value() : Swapchain->GetExtent();
     }
 
     void SetupInitialRenderState() const

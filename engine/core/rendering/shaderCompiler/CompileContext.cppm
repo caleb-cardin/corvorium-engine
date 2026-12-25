@@ -19,14 +19,14 @@ public:
     CompileContext& operator=(CompileContext&&) noexcept = default;
     ~CompileContext() = default;
 
-    [[nodiscard]] ResultValue<CompiledShader> CompileShader(const eastl::string& ShaderFile) const;
+    [[nodiscard]] Result<CompiledShader> CompileShader(const eastl::string& ShaderFile) const;
 
 private:
     friend class Compiler;
 
     Slang::ComPtr<slang::ISession> Session{nullptr};
 
-    static ShaderCompilerResult ReflectCompiledShader(const Slang::ComPtr<slang::IComponentType>& InLinked,
+    static Status ReflectCompiledShader(const Slang::ComPtr<slang::IComponentType>& InLinked,
                                                       const Slang::ComPtr<slang::IBlob>& ByteCode,
                                                       CompiledShader& OutCompiled);
 };

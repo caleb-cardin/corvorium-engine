@@ -68,7 +68,7 @@ RenderBackend::RenderBackend(Rendering::Renderer* Renderer)
 {
     auto* renderCore = pRenderer->GetCore();
     auto programRes = renderCore->ShaderProgramCreateFromFile("ui/UIShader");
-    CRVM_ASSERT(programRes.has_value());
+    CRVM_ASSERT(programRes);
 
     UIProgram = programRes.value();
 }
@@ -189,7 +189,7 @@ void RenderBackend::Render(const Windowing::WindowId Window)
     const ImVec2 clipScale = drawData->FramebufferScale;
 
     auto cmdBufferRes = renderCore->AllocateCommandBuffer(bd->WindowId, 10'000);
-    CRVM_ASSERT(cmdBufferRes.has_value());
+    CRVM_ASSERT(cmdBufferRes);
     Rendering::CommandBuffer& cmdBuffer = cmdBufferRes.value();
     bool success = cmdBuffer.Begin();
     CRVM_ASSERT(success);
@@ -275,7 +275,7 @@ void RenderBackend::UpdateTextures(const ImDrawData* DrawData) const
             auto imgRes = renderCore->ImageCreate(Size2Du{static_cast<u32>(texData->Width), static_cast<u32>(texData->Height)},
                                                   Rendering::Format::RGBA8_Unorm,
                                                   Rendering::ImageUsageFlagBits::ShaderResource | Rendering::ImageUsageFlagBits::Upload);
-            CRVM_ASSERT(imgRes.has_value());
+            CRVM_ASSERT(imgRes);
 
             texData->SetTexID(Util::ImageToID(imgRes.value()));
         }
@@ -309,14 +309,14 @@ void RenderBackend::UpdateTextures(const ImDrawData* DrawData) const
         }
     }
 
-    eastl::vector<Rendering::RenderResult> results{};
-    const Rendering::RenderResult result = renderCore->ImageUploadBatchSync(uploads, results);
-    CRVM_ASSERT(result == Rendering::RenderResult::Success);
+    eastl::vector<Rendering::Status> results{};
+    const auto stats = renderCore->ImageUploadBatchSync(uploads, results);
+    CRVM_ASSERT(stats);
 
     CRVM_ASSERT(results.size() == checkDatas.size());
     for (u32 i = 0; auto* texData : checkDatas)
     {
-        if (results[i++] == Rendering::RenderResult::Success) texData->SetStatus(ImTextureStatus_OK);
+        if (results[i++]) texData->SetStatus(ImTextureStatus_OK);
     }
 }
 }

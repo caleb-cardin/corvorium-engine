@@ -18,7 +18,7 @@ inline QueueRoleFlags FromVulkanType(vk::QueueFlags Flags)
     return outFlags;
 }
 
-ResultValue<QueueManager> QueueManager::Create(vk::Instance Instance,
+Result<QueueManager> QueueManager::Create(vk::Instance Instance,
                                                vk::PhysicalDevice PhysDevice,
                                                eastl::vector<vk::DeviceQueueCreateInfo>& OutQueueCreateInfos)
 {
@@ -87,7 +87,7 @@ ResultValue<QueueManager> QueueManager::Create(vk::Instance Instance,
 
     if (!graphicsFound || !transferFound || !computeFound || !presentFound)
     {
-        return ResultError(RenderResult::NotSupported);
+        return Fail(Error::NotSupported);
     }
 
     struct QueueSlot {

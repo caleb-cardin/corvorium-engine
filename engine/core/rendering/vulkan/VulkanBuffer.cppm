@@ -19,8 +19,8 @@ class VulkanCore;
 
 class VulkanBuffer {
 public:
-    static ResultValue<VulkanBuffer> Create(const VulkanCore* Core, const BufferCreateParams& Params);
-    static ResultValue<VulkanBuffer> CreateStaging(const VulkanCore* Core, u64 SizeBytes);
+    static Result<VulkanBuffer> Create(const VulkanCore* Core, const BufferCreateParams& Params);
+    static Result<VulkanBuffer> CreateStaging(const VulkanCore* Core, u64 SizeBytes);
 
     VulkanBuffer() = default;
     VulkanBuffer(const VulkanBuffer& Other) = delete;

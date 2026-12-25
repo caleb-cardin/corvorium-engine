@@ -29,55 +29,55 @@ void VirtualFileSystem::Mount(const eastl::string& PhysicalPath, const eastl::st
     pMountTable->Mount(Name, pBackend.get(), PhysicalPath);
 }
 
-ResultValue<eastl::vector<u8>> VirtualFileSystem::ReadFile(const eastl::string& Path) const
+Result<eastl::vector<u8>> VirtualFileSystem::ReadFile(const eastl::string& Path) const
 {
     VirtualPathInfo info;
-    if (const auto err = Resolve(Path, info); err != FileError::Success)
+    if (const auto status = Resolve(Path, info); !status)
     {
-        return ResultError(err);
+        return Fail(status.error());
     }
     if (!(info.Flags & MountFlagBits::Read))
     {
-        return ResultError(FileError::PermissionDenied);
+        return Fail(Error::PermissionDenied);
     }
 
     return info.Backend->ReadFile(info.PhysicalPath);
 }
 
-FileError VirtualFileSystem::WriteFile(const char* Path, const ByteArray& Bytes) const
+Status VirtualFileSystem::WriteFile(const char* Path, const ByteArray& Bytes) const
 {
     return WriteFile(eastl::string{Path}, Bytes);
 }
 
-FileError VirtualFileSystem::WriteFile(const eastl::string& Path, const ByteArray& Bytes) const
+Status VirtualFileSystem::WriteFile(const eastl::string& Path, const ByteArray& Bytes) const
 {
     VirtualPathInfo info;
-    if (const auto err = Resolve(Path, info); err != FileError::Success)
+    if (const auto err = Resolve(Path, info); !err)
     {
         return err;
     }
     if (!(info.Flags & MountFlagBits::Write))
     {
-        return FileError::PermissionDenied;
+        return Fail(Error::PermissionDenied);
     }
 
     return info.Backend->WriteFile(Path, Bytes);
 }
 
-ResultValue<eastl::string> VirtualFileSystem::ResolveVirtualPath(const VirtualPath& Path) const
+Result<eastl::string> VirtualFileSystem::ResolveVirtualPath(const VirtualPath& Path) const
 {
     VirtualPathInfo info;
-    FileError err = Resolve(Path, info);
-    CRVM_LOG_RETURN_IF(err != FileError::Success, ResultError(err), VfsLogger, kError, "Failed to resolve path {}", Path.c_str());
+    auto status = Resolve(Path, info);
+    CRVM_LOG_RETURN_IF(!status, Fail(status.error()), VfsLogger, kError, "Failed to resolve path {}", Path.c_str());
     return eastl::move(info.PhysicalPath);
 }
 
-FileError VirtualFileSystem::Resolve(const VirtualPath& Path, VirtualPathInfo& PathInfo) const
+Status VirtualFileSystem::Resolve(const VirtualPath& Path, VirtualPathInfo& PathInfo) const
 {
-    ResultValue<VirtualPathInfo> result = pMountTable->Resolve(Path);
-    if (!result.has_value()) return result.error();
+    Result<VirtualPathInfo> result = pMountTable->Resolve(Path);
+    if (!result) return Fail(result.error());
 
     PathInfo = std::move(result.value());
-    return FileError::Success;
+    return {};
 }
 }

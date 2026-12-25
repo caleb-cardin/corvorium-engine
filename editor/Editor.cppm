@@ -49,7 +49,7 @@ EditorClient::EditorClient(Engine& Engine)
 {
     UISystem->Initialize(&Engine.Events(), &Engine.Windows(), &Engine.Render());
     auto optWindow = Engine.Windows().NewWindow(1600, 900, "Corvorium Editor");
-    CRVM_ASSERT(optWindow.has_value());
+    CRVM_ASSERT(optWindow);
     MainWindow = optWindow.value();
     UISystem->InitializeWindow(MainWindow);
 
@@ -61,11 +61,11 @@ EditorClient::EditorClient(Engine& Engine)
     auto* renderCore = ClientEngine.Render().GetCore();
 
     auto programRes = renderCore->ShaderProgramCreateFromFile("Test3");
-    CRVM_ASSERT(programRes.has_value());
+    CRVM_ASSERT(programRes);
     TestData.Program = eastl::move(programRes.value());
 
     auto resolveRes = ClientEngine.VFS().ResolveVirtualPath("models://TestCube.glb");
-    CRVM_ASSERT(resolveRes.has_value());
+    CRVM_ASSERT(resolveRes);
 
     eastl::vector<IO::Vertex> vertices{};
     eastl::vector<u32> indices{};
@@ -99,7 +99,7 @@ EditorClient::EditorClient(Engine& Engine)
     auto imgRes = renderCore->ImageCreate(Size2Du{img.Width, img.Height},
                                           Rendering::Format::RGBA8_Srgb,
                                           Rendering::ImageUsageFlagBits::ShaderResource | Rendering::ImageUsageFlagBits::Upload);
-    CRVM_ASSERT(imgRes.has_value());
+    CRVM_ASSERT(imgRes);
     TestData.Texture = imgRes.value();
 
     Rendering::ImageUpload upload{};
@@ -109,13 +109,13 @@ EditorClient::EditorClient(Engine& Engine)
     upload.DataFormat = Rendering::Format::RGBA8_Srgb;
     upload.ImageRowLength = img.Width;
 
-    eastl::vector<Rendering::RenderResult> result{1};
-    Rendering::RenderResult imgUploadRes = renderCore->ImageUploadBatchSync({&upload, 1}, result);
-    CRVM_ASSERT(imgUploadRes == Rendering::RenderResult::Success);
-    CRVM_ASSERT(result[0] == Rendering::RenderResult::Success);
+    eastl::vector<Rendering::Status> result{1};
+    Rendering::Status imgUploadRes = renderCore->ImageUploadBatchSync({&upload, 1}, result);
+    CRVM_ASSERT(imgUploadRes);
+    CRVM_ASSERT(result[0]);
 
     auto accessorRes = renderCore->CreateAccessorData(TestData.Texture, Rendering::SamplerPreset::NearestClamp);
-    CRVM_ASSERT(accessorRes.has_value());
+    CRVM_ASSERT(accessorRes);
     TestData.Accessor = accessorRes.value();
 
     Shader::TestCubeDrawParams drawParams{};
@@ -148,7 +148,7 @@ void EditorClient::Render()
     if (ClientEngine.IsWindowActive(MainWindow))
     {
         auto cbRes = renderCore->AllocateCommandBuffer(MainWindow, 0);
-        CRVM_ASSERT(cbRes.has_value());
+        CRVM_ASSERT(cbRes);
 
         Rendering::CommandBuffer cb = eastl::move(cbRes.value());
         auto success = cb.Begin();

@@ -12,7 +12,7 @@ import :VulkanCore;
 import :VulkanUtils;
 
 namespace Corvorium::Rendering::Vulkan {
-ResultValue<VulkanBufferManager> VulkanBufferManager::Create(VulkanCore* Core)
+Result<VulkanBufferManager> VulkanBufferManager::Create(VulkanCore* Core)
 {
     CRVM_ASSERT(Core);
 
@@ -23,7 +23,7 @@ ResultValue<VulkanBufferManager> VulkanBufferManager::Create(VulkanCore* Core)
 
     auto poolRes = device.createCommandPool(poolInfo);
     CRVM_LOG_RETURN_IF(!poolRes.has_value(),
-                       ResultError(RenderResult::InternalError),
+                       Fail(Error::InternalError),
                        VulkanLogger,
                        kCritical,
                        "Failed to create dedicated transfer cmd pool");
@@ -45,14 +45,14 @@ VulkanBufferManager::~VulkanBufferManager()
     }
 }
 
-ResultValue<BufferHandle> VulkanBufferManager::CreateBuffer(const BufferCreateParams& Params)
+Result<BufferHandle> VulkanBufferManager::CreateBuffer(const BufferCreateParams& Params)
 {
     switch (Params.Access)
     {
     case BufferType::GPU:
     {
         auto bufferRes = VulkanBuffer::Create(Core, Params);
-        CRVM_LOG_RETURN_IF(!bufferRes.has_value(), ResultError(bufferRes.error()), VulkanLogger, kError, "Failed to create buffer");
+        CRVM_LOG_RETURN_IF(!bufferRes, Fail(bufferRes.error()), VulkanLogger, kError, "Failed to create buffer");
 
         auto [it, success] = GPUBuffers.try_emplace(BufferHandle::New(), eastl::move(bufferRes.value()));
         CRVM_ASSERT(success);
@@ -62,7 +62,7 @@ ResultValue<BufferHandle> VulkanBufferManager::CreateBuffer(const BufferCreatePa
     case BufferType::HostVisible:
     {
         auto bufferRes = VulkanBuffer::Create(Core, Params);
-        CRVM_LOG_RETURN_IF(!bufferRes.has_value(), ResultError(bufferRes.error()), VulkanLogger, kError, "Failed to create buffer");
+        CRVM_LOG_RETURN_IF(!bufferRes, Fail(bufferRes.error()), VulkanLogger, kError, "Failed to create buffer");
 
         auto [it, success] = HostVisBuffers.try_emplace(BufferHandle::New(), eastl::move(bufferRes.value()));
         CRVM_ASSERT(success);
@@ -76,7 +76,7 @@ ResultValue<BufferHandle> VulkanBufferManager::CreateBuffer(const BufferCreatePa
         for (auto& buffer: entry.Buffers)
         {
             auto bufferRes = VulkanBuffer::Create(Core, Params);
-            CRVM_LOG_RETURN_IF(!bufferRes.has_value(), ResultError(bufferRes.error()), VulkanLogger, kError, "Failed to create buffer");
+            CRVM_LOG_RETURN_IF(!bufferRes, Fail(bufferRes.error()), VulkanLogger, kError, "Failed to create buffer");
             buffer = eastl::move(bufferRes.value());
         }
         auto [it, success] = DynamicBuffers.try_emplace(BufferHandle::New(), eastl::move(entry));
@@ -87,12 +87,12 @@ ResultValue<BufferHandle> VulkanBufferManager::CreateBuffer(const BufferCreatePa
     case BufferType::Readback:
     {
         CRVM_LOG(VulkanLogger, kCritical, "Buffers with Readback access type are currently unsupported.");
-        return ResultError(RenderResult::InternalError);
+        return Fail(Error::InternalError);
     }
     default:
     {
         CRVM_LOG(VulkanLogger, kCritical, "Unknown buffer access type");
-        return ResultError(RenderResult::InternalError);
+        return Fail(Error::InternalError);
     }
     }
 }
@@ -122,7 +122,7 @@ void VulkanBufferManager::DestroyBuffer(const BufferHandle Buffer, const u32 Cur
     }
 }
 
-ResultValue<VulkanBuffer*> VulkanBufferManager::FindBuffer(const BufferHandle Buffer, const u32 ForFrameIndex)
+Result<VulkanBuffer*> VulkanBufferManager::FindBuffer(const BufferHandle Buffer, const u32 ForFrameIndex)
 {
     if (GPUBuffers.contains(Buffer))
     {
@@ -140,10 +140,10 @@ ResultValue<VulkanBuffer*> VulkanBufferManager::FindBuffer(const BufferHandle Bu
         return &it->second.Buffers[ForFrameIndex];
     }
 
-    return ResultError(RenderResult::ResourceNotFound);
+    return Fail(Error::ResourceNotFound);
 }
 
-ResultValue<const VulkanBuffer*> VulkanBufferManager::FindBuffer(const BufferHandle Buffer, const u32 ForFrameIndex) const
+Result<const VulkanBuffer*> VulkanBufferManager::FindBuffer(const BufferHandle Buffer, const u32 ForFrameIndex) const
 {
     if (GPUBuffers.contains(Buffer))
     {
@@ -161,10 +161,10 @@ ResultValue<const VulkanBuffer*> VulkanBufferManager::FindBuffer(const BufferHan
         return &it->second.Buffers[ForFrameIndex];
     }
 
-    return ResultError(RenderResult::ResourceNotFound);
+    return Fail(Error::ResourceNotFound);
 }
 
-RenderResult VulkanBufferManager::WriteBufferRange(const BufferRange& Range, const ByteView Data, const BufferUploadMode Mode)
+Status VulkanBufferManager::WriteBufferRange(const BufferRange& Range, const ByteView Data, const BufferUploadMode Mode)
 {
     switch (Mode)
     {
@@ -175,11 +175,11 @@ RenderResult VulkanBufferManager::WriteBufferRange(const BufferRange& Range, con
     case BufferUploadMode::Async:
         return WriteBufferRangeAsync(Range, Data);
     default: CRVM_ASSERT_MSG(false, "Unhandled buffer upload mode");
-        return RenderResult::InternalError;
+        return Fail(Error::InternalError);
     }
 }
 
-ResultValue<DeviceAddress> VulkanBufferManager::GetBufferDeviceAddress(const BufferHandle Buffer, [[maybe_unused]] const u32 Frame)
+Result<DeviceAddress> VulkanBufferManager::GetBufferDeviceAddress(const BufferHandle Buffer, [[maybe_unused]] const u32 Frame)
 {
     VulkanBuffer* pBuffer{nullptr};
     if (GPUBuffers.contains(Buffer))
@@ -199,7 +199,7 @@ ResultValue<DeviceAddress> VulkanBufferManager::GetBufferDeviceAddress(const Buf
     }
     else
     {
-        return ResultError(RenderResult::NotSupported);
+        return Fail(Error::NotSupported);
     }
 
     return pBuffer->GetDeviceAddress();
@@ -210,14 +210,14 @@ void VulkanBufferManager::NotifyFrameCompleted(const u32 Frame)
     BuffersToDestroy[Frame].clear();
 }
 
-RenderResult VulkanBufferManager::WriteBufferRangeImmediate(const BufferRange& Range, ByteView Data)
+Status VulkanBufferManager::WriteBufferRangeImmediate(const BufferRange& Range, ByteView Data)
 {
     CRVM_ASSERT(!Data.empty() && Data.size() <= Range.Size);
 
     if (GPUBuffers.contains(Range.Handle))
     {
         auto bufferRes = VulkanBuffer::CreateStaging(Core, Range.Size);
-        CRVM_LOG_RETURN_IF(!bufferRes.has_value(), bufferRes.error(), VulkanLogger, kError, "Failed create staging buffer");
+        CRVM_LOG_RETURN_IF(!bufferRes, Fail(bufferRes.error()), VulkanLogger, kError, "Failed create staging buffer");
         VulkanBuffer stagingBuffer = eastl::move(bufferRes.value());
 
         const u64 copySize = eastl::min(Range.Size, Data.size());
@@ -234,7 +234,7 @@ RenderResult VulkanBufferManager::WriteBufferRangeImmediate(const BufferRange& R
 
         vk::CommandBuffer cmd;
         vk::Result res = device.allocateCommandBuffers(&allocInfo, &cmd);
-        CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, RenderResult::InternalError, VulkanLogger, kError, "Failed to allocate command pool");
+        CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, Fail(Error::InternalError), VulkanLogger, kError, "Failed to allocate command pool");
 
         vk::Buffer dst = GPUBuffers.at(Range.Handle).GetBuffer();
 
@@ -300,13 +300,13 @@ RenderResult VulkanBufferManager::WriteBufferRangeImmediate(const BufferRange& R
     else
     {
         CRVM_LOG(VulkanLogger, kError, "Attempt to write to buffer that does not exist");
-        return RenderResult::ResourceNotFound;
+        return Fail(Error::ResourceNotFound);
     }
 
-    return RenderResult::Success;
+    return {};
 }
 
-RenderResult VulkanBufferManager::WriteBufferRangeBatched(const BufferRange& Range, ByteView Data) { return RenderResult::InternalError; }
+Status VulkanBufferManager::WriteBufferRangeBatched(const BufferRange& Range, ByteView Data) { return Fail(Error::InternalError); }
 
-RenderResult VulkanBufferManager::WriteBufferRangeAsync(const BufferRange& Range, ByteView Data) { return RenderResult::InternalError; }
+Status VulkanBufferManager::WriteBufferRangeAsync(const BufferRange& Range, ByteView Data) { return Fail(Error::InternalError); }
 }

@@ -45,13 +45,13 @@ public:
     VulkanShaderCache& operator=(VulkanShaderCache&&) noexcept = default;
     ~VulkanShaderCache();
 
-    static ResultValue<VulkanShaderCache> Create(VulkanCore* InCore, const eastl::vector<eastl::string>& IncludePaths);
+    static Result<VulkanShaderCache> Create(VulkanCore* InCore, const eastl::vector<eastl::string>& IncludePaths);
 
-    [[nodiscard]] ResultValue<ShaderStageHandle> GetOrCreateShader(const eastl::string& File, const eastl::string& EntryPoint);
+    [[nodiscard]] Result<ShaderStageHandle> GetOrCreateShader(const eastl::string& File, const eastl::string& EntryPoint);
     void DestroyShader(ShaderStageHandle Handle);
 
-    [[nodiscard]] ResultValue<ShaderProgramHandle> CreateShaderProgram(const ShaderProgramDesc& Desc);
-    [[nodiscard]] ResultValue<ShaderProgramHandle> CreateShaderProgramFromFile(const eastl::string& File);
+    [[nodiscard]] Result<ShaderProgramHandle> CreateShaderProgram(const ShaderProgramDesc& Desc);
+    [[nodiscard]] Result<ShaderProgramHandle> CreateShaderProgramFromFile(const eastl::string& File);
     void DestroyShaderProgram(ShaderProgramHandle Program);
 
     [[nodiscard]] ShaderStages GetShaderProgramStages(ShaderProgramHandle Program) const;
@@ -107,10 +107,10 @@ private:
     VulkanShaderCache(VulkanCore* InCore, eastl::unique_ptr<ShaderCompiler::CompileContext>&& CompileContext);
 
     [[nodiscard]] ShaderCompiler::CompiledShader* GetOrLoadCompiledShader(const eastl::string& File);
-    [[nodiscard]] ResultValue<ShaderStageHandle> GetOrCreateShaderObject(const eastl::string& File, const char* EntryName, const ShaderCompiler::CompiledShaderEntryPoint& EntryPoint);
-    [[nodiscard]] ResultValue<ShaderProgramHandle> CreateLinkedShaderProgram(const ShaderCompiler::CompiledShader& Compiled);
+    [[nodiscard]] Result<ShaderStageHandle> GetOrCreateShaderObject(const eastl::string& File, const char* EntryName, const ShaderCompiler::CompiledShaderEntryPoint& EntryPoint);
+    [[nodiscard]] Result<ShaderProgramHandle> CreateLinkedShaderProgram(const ShaderCompiler::CompiledShader& Compiled);
 
-    [[nodiscard]] RenderResult ValidateShaderProgram(const ShaderProgramDesc& Desc) const;
+    [[nodiscard]] Status ValidateShaderProgram(const ShaderProgramDesc& Desc) const;
     void AddNullShaders(ShaderStages& Stages) const;
 
     [[nodiscard]] ShaderCompiler::CompileContext* GetDefaultCompileContext() const { return DefaultCompileContext.get(); }

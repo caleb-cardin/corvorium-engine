@@ -30,7 +30,7 @@ VmaMemoryUsage GetOptimalUsage(const vk::ImageUsageFlags Usage)
     return outUsage;
 }
 
-ResultValue<VulkanImage> VulkanImage::Create(const ImageCreateParams& Params)
+Result<VulkanImage> VulkanImage::Create(const ImageCreateParams& Params)
 {
     CRVM_ASSERT(Params.Core);
 
@@ -73,7 +73,7 @@ ResultValue<VulkanImage> VulkanImage::Create(const ImageCreateParams& Params)
                                       &allocation,
                                       &info);
         CRVM_LOG_RETURN_IF(res != VK_SUCCESS,
-                           ResultError(RenderResult::InitializationFailed),
+                           Fail(Error::InitializationFailed),
                            VulkanLogger,
                            kError,
                            "Failed to create Image.")
@@ -106,7 +106,7 @@ ResultValue<VulkanImage> VulkanImage::Create(const ImageCreateParams& Params)
         {
             CRVM_LOG(VulkanLogger, kError, "Failed to create Image.");
             vmaDestroyImage(allocator, image, allocation);
-            return ResultError(RenderResult::InitializationFailed);
+            return Fail(Error::InitializationFailed);
         }
         view = result.value;
     }

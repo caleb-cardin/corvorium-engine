@@ -9,15 +9,14 @@ namespace Corvorium::IO {
 
 Log::Logger IOLogger{"IO"};
 
-enum class IOError {
-    Success,
+enum class Error : u32 {
     DecodeFailure
 };
 
 template<typename T>
-using ResultValue = Error::ResultValueType<T, IOError>;
+using Result = ResultT<T, Error>;
 
-using ResultError = Error::ResultErrorType<IOError>;
+using Status = Result<void>;
 
 }
 

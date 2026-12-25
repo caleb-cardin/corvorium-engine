@@ -71,7 +71,7 @@ public:
     inline static constexpr i32 kOrderPriorityMax = std::numeric_limits<i32>::min();
     inline static constexpr i32 kOrderPriorityMin = std::numeric_limits<i32>::max();
 
-    static ResultValue<VulkanSwapchain> Create(const VulkanSwapchainCreateParams& Params);
+    static Result<VulkanSwapchain> Create(const VulkanSwapchainCreateParams& Params);
 
     VulkanSwapchain(const VulkanSwapchain&) = delete;
     VulkanSwapchain& operator=(const VulkanSwapchain&) = delete;
@@ -101,7 +101,7 @@ public:
     [[nodiscard]] bool IsOutOfDate() const { return bIsOutOfDate; }
     [[nodiscard]] bool IsMinimized() const { return bIsMinimized; }
 
-    [[nodiscard]] RenderResult CreateOrRecreateSwapchain();
+    [[nodiscard]] Status CreateOrRecreateSwapchain();
     void OnWindowResized(u32 Width, u32 Height);
 
     [[nodiscard]] vk::Result AcquireImage(u32 Frame);

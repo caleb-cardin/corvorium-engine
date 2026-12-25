@@ -26,7 +26,7 @@ static vk::BufferUsageFlagBits ToVulkanType(const BufferUsage Usage)
     }
 }
 
-ResultValue<VulkanBuffer> VulkanBuffer::Create(const VulkanCore* Core, const BufferCreateParams& Params)
+Result<VulkanBuffer> VulkanBuffer::Create(const VulkanCore* Core, const BufferCreateParams& Params)
 {
     CRVM_ASSERT(Core);
     CRVM_ASSERT(Params.SizeBytes > 0);
@@ -44,10 +44,10 @@ ResultValue<VulkanBuffer> VulkanBuffer::Create(const VulkanCore* Core, const Buf
     // TODO : Blanket queue family for now, specific if needed later
     eastl::array<u32, 2> queueFamilies{};
     auto qfRes = Core->GetQueueFamily(QueueRoleFlagBits::Graphics | QueueRoleFlagBits::Present);
-    CRVM_LOG_RETURN_IF(!qfRes.has_value(), ResultError(RenderResult::InitializationFailed), VulkanLogger, kError, "Failed to create buffer");
+    CRVM_LOG_RETURN_IF(!qfRes, Fail(Error::InitializationFailed), VulkanLogger, kError, "Failed to create buffer");
     queueFamilies[0] = qfRes.value();
     qfRes = Core->GetQueueFamily(QueueRole::Transfer);
-    CRVM_LOG_RETURN_IF(!qfRes.has_value(), ResultError(RenderResult::InitializationFailed), VulkanLogger, kError, "Failed to create buffer");
+    CRVM_LOG_RETURN_IF(!qfRes, Fail(Error::InitializationFailed), VulkanLogger, kError, "Failed to create buffer");
     queueFamilies[1] = qfRes.value();
     info.queueFamilyIndexCount = static_cast<u32>(queueFamilies.size());
     info.pQueueFamilyIndices = queueFamilies.data();
@@ -90,7 +90,7 @@ ResultValue<VulkanBuffer> VulkanBuffer::Create(const VulkanCore* Core, const Buf
                                    &allocation,
                                    &allocationInfo);
     CRVM_LOG_RETURN_IF(res != VK_SUCCESS,
-                       ResultError(RenderResult::InitializationFailed),
+                       Fail(Error::InitializationFailed),
                        VulkanLogger,
                        kError,
                        "Failed to create Buffer.")
@@ -113,7 +113,7 @@ ResultValue<VulkanBuffer> VulkanBuffer::Create(const VulkanCore* Core, const Buf
     return newBuffer;
 }
 
-ResultValue<VulkanBuffer> VulkanBuffer::CreateStaging(const VulkanCore* Core, const u64 SizeBytes)
+Result<VulkanBuffer> VulkanBuffer::CreateStaging(const VulkanCore* Core, const u64 SizeBytes)
 {
     CRVM_ASSERT(Core);
 
@@ -124,10 +124,10 @@ ResultValue<VulkanBuffer> VulkanBuffer::CreateStaging(const VulkanCore* Core, co
     // TODO : Blanket queue family for now, specific if needed later
     eastl::array<u32, 2> queueFamilies{};
     auto qfRes = Core->GetQueueFamily(QueueRoleFlagBits::Graphics | QueueRoleFlagBits::Present);
-    CRVM_LOG_RETURN_IF(!qfRes.has_value(), ResultError(RenderResult::InitializationFailed), VulkanLogger, kError, "Failed to create buffer");
+    CRVM_LOG_RETURN_IF(!qfRes, Fail(Error::InitializationFailed), VulkanLogger, kError, "Failed to create buffer");
     queueFamilies[0] = qfRes.value();
     qfRes = Core->GetQueueFamily(QueueRole::Transfer);
-    CRVM_LOG_RETURN_IF(!qfRes.has_value(), ResultError(RenderResult::InitializationFailed), VulkanLogger, kError, "Failed to create buffer");
+    CRVM_LOG_RETURN_IF(!qfRes, Fail(Error::InitializationFailed), VulkanLogger, kError, "Failed to create buffer");
     queueFamilies[1] = qfRes.value();
     info.queueFamilyIndexCount = static_cast<u32>(queueFamilies.size());
     info.pQueueFamilyIndices = queueFamilies.data();
@@ -155,7 +155,7 @@ ResultValue<VulkanBuffer> VulkanBuffer::CreateStaging(const VulkanCore* Core, co
                                    &allocation,
                                    &allocationInfo);
     CRVM_LOG_RETURN_IF(res != VK_SUCCESS,
-                       ResultError(RenderResult::InitializationFailed),
+                       Fail(Error::InitializationFailed),
                        VulkanLogger,
                        kError,
                        "Failed to create Buffer.")

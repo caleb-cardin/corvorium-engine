@@ -24,37 +24,37 @@ public:
     virtual bool OnWindowClosed(const Windowing::WindowCloseEvent& Event) = 0;
 
     // Rendering
-    [[nodiscard]] virtual RenderResult BeginFrame() = 0;
-    [[nodiscard]] virtual RenderResult BeginWindow(u16 Window) = 0;
-    [[nodiscard]] virtual ResultValue<CommandBuffer> AllocateCommandBuffer(Windowing::WindowId Window, i32 Priority) = 0;
-    [[nodiscard]] virtual RenderResult EndFrame() = 0;
+    [[nodiscard]] virtual Status BeginFrame() = 0;
+    [[nodiscard]] virtual Status BeginWindow(u16 Window) = 0;
+    [[nodiscard]] virtual Result<CommandBuffer> AllocateCommandBuffer(Windowing::WindowId Window, i32 Priority) = 0;
+    [[nodiscard]] virtual Status EndFrame() = 0;
 
     virtual void GetRenderTargetFormats(Format* Color, Format* Depth) const = 0;
     [[nodiscard]] virtual u32 GetCurrentFrame() const = 0;
 
     // Shaders
-    [[nodiscard]] virtual ResultValue<ShaderStageHandle> ShaderCreate(const eastl::string& File, const eastl::string& EntryPoint) = 0;
+    [[nodiscard]] virtual Result<ShaderStageHandle> ShaderCreate(const eastl::string& File, const eastl::string& EntryPoint) = 0;
     virtual void ShaderDestroy(ShaderStageHandle Shader) = 0;
 
-    [[nodiscard]] virtual ResultValue<ShaderProgramHandle> ShaderProgramCreate(const ShaderProgramDesc& Desc) = 0;
-    [[nodiscard]] virtual ResultValue<ShaderProgramHandle> ShaderProgramCreateFromFile(const eastl::string& File) = 0;
+    [[nodiscard]] virtual Result<ShaderProgramHandle> ShaderProgramCreate(const ShaderProgramDesc& Desc) = 0;
+    [[nodiscard]] virtual Result<ShaderProgramHandle> ShaderProgramCreateFromFile(const eastl::string& File) = 0;
     virtual void ShaderProgramDestroy(ShaderProgramHandle Program) = 0;
 
     // Images
-    [[nodiscard]] virtual ResultValue<ImageHandle> ImageCreate(Size2Du Size, Format Format, ImageUsageFlags Usage) = 0;
-    [[nodiscard]] virtual ResultValue<ImageHandle> ImageCreate(Size3Du Size, Format Format, ImageUsageFlags Usage) = 0;
+    [[nodiscard]] virtual Result<ImageHandle> ImageCreate(Size2Du Size, Format Format, ImageUsageFlags Usage) = 0;
+    [[nodiscard]] virtual Result<ImageHandle> ImageCreate(Size3Du Size, Format Format, ImageUsageFlags Usage) = 0;
     virtual void ImageDestroy(ImageHandle Image) = 0;
 
-    [[nodiscard]] virtual RenderResult ImageUploadBatchSync(eastl::span<ImageUpload> Uploads, eastl::vector<RenderResult>& Results) = 0;
-    [[nodiscard]] virtual ResultValue<Shader::TextureAccessor> CreateAccessorData(ImageHandle Image, SamplerPreset Sampler) = 0;
+    [[nodiscard]] virtual Status ImageUploadBatchSync(eastl::span<ImageUpload> Uploads, eastl::vector<Status>& Results) = 0;
+    [[nodiscard]] virtual Result<Shader::TextureAccessor> CreateAccessorData(ImageHandle Image, SamplerPreset Sampler) = 0;
 
     // Buffers
-    [[nodiscard]] virtual ResultValue<BufferHandle> BufferCreate(const BufferCreateParams& Params) = 0;
+    [[nodiscard]] virtual Result<BufferHandle> BufferCreate(const BufferCreateParams& Params) = 0;
     virtual void BufferDestroy(BufferHandle Buffer) = 0;
 
-    [[nodiscard]] virtual RenderResult BufferWriteRange(const BufferRange& Range, ByteView Data, BufferUploadMode Mode) = 0;
-    [[nodiscard]] virtual RenderResult BufferIsReady(BufferHandle Handle) = 0;
-    [[nodiscard]] virtual ResultValue<DeviceAddress> BufferGetDeviceAddress(BufferHandle Handle) = 0;
+    [[nodiscard]] virtual Status BufferWriteRange(const BufferRange& Range, ByteView Data, BufferUploadMode Mode) = 0;
+    [[nodiscard]] virtual Status BufferIsReady(BufferHandle Handle) = 0;
+    [[nodiscard]] virtual Result<DeviceAddress> BufferGetDeviceAddress(BufferHandle Handle) = 0;
 protected:
     friend class Renderer;
     [[nodiscard]] virtual bool Initialize(const RenderCreateParams& Params) = 0;

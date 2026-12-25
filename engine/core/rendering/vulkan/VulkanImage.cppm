@@ -23,7 +23,7 @@ struct ImageCreateParams {
 class VulkanImage {
 public:
 
-    static ResultValue<VulkanImage> Create(const ImageCreateParams& Params);
+    static Result<VulkanImage> Create(const ImageCreateParams& Params);
 
     VulkanImage(const VulkanImage& Other) = delete;
     VulkanImage& operator=(const VulkanImage& Other) = delete;

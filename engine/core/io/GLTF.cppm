@@ -70,22 +70,22 @@ bool GLTF::LoadSingleMesh(const eastl::string& Path, eastl::vector<Vertex>& Vert
         });
 
     const auto indicesAccessor = asset.meshes[0].primitives[0].indicesAccessor;
-    CRVM_ASSERT(indicesAccessor.has_value());
+    CRVM_ASSERT(indicesAccessor);
     const auto indicesAccessorIndex = indicesAccessor.value();
 
     Indices.resize(asset.accessors[indicesAccessorIndex].count);
     fastgltf::copyFromAccessor<u32>(asset, asset.accessors[indicesAccessorIndex], Indices.data());
 
     auto matResult = asset.meshes[0].primitives[0].materialIndex;
-    CRVM_ASSERT(matResult.has_value());
+    CRVM_ASSERT(matResult);
     auto matIndex = matResult.value();
 
     auto texResult = asset.materials[matIndex].pbrData.baseColorTexture;
-    CRVM_ASSERT(texResult.has_value());
+    CRVM_ASSERT(texResult);
     const auto textureIndex = texResult.value().textureIndex;
 
     const auto imageRes = asset.textures[textureIndex].imageIndex;
-    CRVM_ASSERT(imageRes.has_value());
+    CRVM_ASSERT(imageRes);
     const auto imageIndex = imageRes.value();
 
     const auto& image = asset.images[imageIndex];
@@ -93,13 +93,13 @@ bool GLTF::LoadSingleMesh(const eastl::string& Path, eastl::vector<Vertex>& Vert
     auto fromVector = [&](const fastgltf::sources::Vector* Vector, const u64 Offset = 0, u64 Size = 0) {
         if (Size == 0) Size = Vector->bytes.size();
         auto imgDecodeRes = Image::DecodeImage({reinterpret_cast<const u8*>(Vector->bytes.data() + Offset), Size});
-        CRVM_ASSERT(imgDecodeRes.has_value());
+        CRVM_ASSERT(imgDecodeRes);
         ColorTextureImage = eastl::move(imgDecodeRes.value());
     };
     auto fromArray = [&](const fastgltf::sources::Array* Array, const u64 Offset = 0, u64 Size = 0) {
         if (Size == 0) Size = Array->bytes.size();
         auto imgDecodeRes = Image::DecodeImage({reinterpret_cast<const u8*>(Array->bytes.data() + Offset), Size});
-        CRVM_ASSERT(imgDecodeRes.has_value());
+        CRVM_ASSERT(imgDecodeRes);
         ColorTextureImage = eastl::move(imgDecodeRes.value());
     };
 

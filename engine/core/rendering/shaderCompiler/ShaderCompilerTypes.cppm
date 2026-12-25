@@ -9,8 +9,7 @@ import TypeDefs;
 import RenderingCommon;
 
 namespace Corvorium::ShaderCompiler {
-export enum class ShaderCompilerResult : u32 {
-    Success,
+export enum class Error : u32 {
     InitializationError,
     ShaderCompileFailure,
     ShaderReflectionFailure,
@@ -18,10 +17,10 @@ export enum class ShaderCompilerResult : u32 {
     InternalError
 };
 
-export template<typename T>
-using ResultValue = Error::ResultValueType<T, ShaderCompilerResult>;
+export template<class V>
+using Result = ResultT<V, Error>;
 
-export using ResultError = Error::ResultErrorType<ShaderCompilerResult>;
+export using Status = Result<void>;
 
 export enum class OptimizationLevel {
     None,

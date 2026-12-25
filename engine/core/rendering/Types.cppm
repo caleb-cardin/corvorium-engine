@@ -12,8 +12,7 @@ export import RenderingCommon;
 import RenderEvents;
 import Primitives;
 
-namespace Corvorium {
-namespace Rendering {
+namespace Corvorium::Rendering {
 
 export enum class RenderingAPI : u8 {
     Auto,
@@ -26,8 +25,7 @@ struct RenderCreateParams {
     RenderCreatedEvent& CreatedEvent;
 };
 
-export enum class RenderResult {
-    Success = 0,
+export enum class Error : u32 {
     InitializationFailed,
     AlreadyInitialized,
     InvalidParameters,
@@ -48,9 +46,9 @@ export enum class RenderResult {
 };
 
 export template<class V>
-using ResultValue = Error::ResultValueType<V, RenderResult>;
+using Result = ResultT<V, Error>;
 
-using ResultError = Error::ResultErrorType<RenderResult>;
+export using Status = Result<void>;
 
 export namespace Internal {
 struct ShaderStage {};
@@ -193,4 +191,4 @@ export struct CRVM_API ImageUpload {
 };
 
 }
-}
+

@@ -69,33 +69,33 @@ public:
     bool OnFramebufferResized(const Windowing::WindowFramebufferResizeEvent& Event) override;
     bool OnWindowClosed(const Windowing::WindowCloseEvent& Event) override;
 
-    [[nodiscard]] RenderResult BeginFrame() override;
-    [[nodiscard]] RenderResult BeginWindow(u16 Window) override;
-    [[nodiscard]] ResultValue<CommandBuffer> AllocateCommandBuffer(Windowing::WindowId Window, i32 Priority) override;
-    [[nodiscard]] RenderResult EndFrame() override;
+    [[nodiscard]] Status BeginFrame() override;
+    [[nodiscard]] Status BeginWindow(u16 Window) override;
+    [[nodiscard]] Result<CommandBuffer> AllocateCommandBuffer(Windowing::WindowId Window, i32 Priority) override;
+    [[nodiscard]] Status EndFrame() override;
 
     void GetRenderTargetFormats(Format* Color, Format* Depth) const override;
     [[nodiscard]] u32 GetCurrentFrame() const override {return CurrentFrame;}
 
-    [[nodiscard]] ResultValue<ShaderStageHandle> ShaderCreate(const eastl::string& File, const eastl::string& EntryPoint) override;
+    [[nodiscard]] Result<ShaderStageHandle> ShaderCreate(const eastl::string& File, const eastl::string& EntryPoint) override;
     void ShaderDestroy(ShaderStageHandle Shader) override;
 
-    [[nodiscard]] ResultValue<ShaderProgramHandle> ShaderProgramCreate(const ShaderProgramDesc& Desc) override;
-    [[nodiscard]] ResultValue<ShaderProgramHandle> ShaderProgramCreateFromFile(const eastl::string& File) override;
+    [[nodiscard]] Result<ShaderProgramHandle> ShaderProgramCreate(const ShaderProgramDesc& Desc) override;
+    [[nodiscard]] Result<ShaderProgramHandle> ShaderProgramCreateFromFile(const eastl::string& File) override;
     void ShaderProgramDestroy(ShaderProgramHandle Program) override;
 
-    [[nodiscard]] ResultValue<ImageHandle> ImageCreate(Size2Du Size, Format Format, ImageUsageFlags Usage) override;
-    [[nodiscard]] ResultValue<ImageHandle> ImageCreate(Size3Du Size, Format Format, ImageUsageFlags Usage) override;
+    [[nodiscard]] Result<ImageHandle> ImageCreate(Size2Du Size, Format Format, ImageUsageFlags Usage) override;
+    [[nodiscard]] Result<ImageHandle> ImageCreate(Size3Du Size, Format Format, ImageUsageFlags Usage) override;
     void ImageDestroy(ImageHandle Image) override;
-    [[nodiscard]] RenderResult ImageUploadBatchSync(eastl::span<ImageUpload> Uploads, eastl::vector<RenderResult>& Results) override;
+    [[nodiscard]] Status ImageUploadBatchSync(eastl::span<ImageUpload> Uploads, eastl::vector<Status>& Results) override;
 
-    [[nodiscard]] ResultValue<Shader::TextureAccessor> CreateAccessorData(ImageHandle Image, SamplerPreset Sampler) override;
+    [[nodiscard]] Result<Shader::TextureAccessor> CreateAccessorData(ImageHandle Image, SamplerPreset Sampler) override;
 
-    [[nodiscard]] ResultValue<BufferHandle> BufferCreate(const BufferCreateParams& Params) override;
+    [[nodiscard]] Result<BufferHandle> BufferCreate(const BufferCreateParams& Params) override;
     void BufferDestroy(BufferHandle Buffer) override;
-    [[nodiscard]] RenderResult BufferWriteRange(const BufferRange& Range, ByteView Data, BufferUploadMode Mode) override;
-    [[nodiscard]] RenderResult BufferIsReady(BufferHandle Handle) override;
-    [[nodiscard]] ResultValue<DeviceAddress> BufferGetDeviceAddress(BufferHandle Handle) override;
+    [[nodiscard]] Status BufferWriteRange(const BufferRange& Range, ByteView Data, BufferUploadMode Mode) override;
+    [[nodiscard]] Status BufferIsReady(BufferHandle Handle) override;
+    [[nodiscard]] Result<DeviceAddress> BufferGetDeviceAddress(BufferHandle Handle) override;
 
     // ==================================================================
     // VulkanCore methods
@@ -106,7 +106,7 @@ public:
     [[nodiscard]] vk::Device GetDevice() const { return Device; }
 
     [[nodiscard]] u32 GetQueueFamily(const QueueRole Role) const { return QueueManager.GetFamily(Role); }
-    [[nodiscard]] ResultValue<u32> GetQueueFamily(const QueueRoleFlags Flags) const { return QueueManager.GetFirstFamily(Flags); }
+    [[nodiscard]] Result<u32> GetQueueFamily(const QueueRoleFlags Flags) const { return QueueManager.GetFirstFamily(Flags); }
     [[nodiscard]] VulkanQueue* GetQueue(const QueueRole Role) const { return QueueManager.Get(Role); };
 
     [[nodiscard]] VmaAllocator GetAllocator() const { return Allocator; }
@@ -151,7 +151,7 @@ private:
     [[nodiscard]] bool InitInstance();
     [[nodiscard]] bool SelectPhysicalDevice();
     void SetBindlessLimits();
-    [[nodiscard]] RenderResult InitDevice(const eastl::vector<vk::DeviceQueueCreateInfo>& QueueCreateInfos);
+    [[nodiscard]] Status InitDevice(const eastl::vector<vk::DeviceQueueCreateInfo>& QueueCreateInfos);
     [[nodiscard]] bool InitAllocator();
     [[nodiscard]] bool InitPipelineCache();
     [[nodiscard]] bool InitFrameData();

@@ -30,7 +30,7 @@ enum class BindlessAccess : u8 {
 class VulkanBindlessManager {
     inline static constexpr u32 kInvalidIndex = ~0ul;
 public:
-    static ResultValue<VulkanBindlessManager> Create(VulkanCore* Core);
+    static Result<VulkanBindlessManager> Create(VulkanCore* Core);
 
     ~VulkanBindlessManager();
     VulkanBindlessManager(const VulkanBindlessManager&) = delete;
@@ -43,7 +43,7 @@ public:
     [[nodiscard]] vk::PushConstantRange GetPushConstantRange() const {return PushConstantRange;}
     [[nodiscard]] vk::PipelineLayout GetPipelineLayout() const {return PipelineLayout;}
 
-    [[nodiscard]] ResultValue<ImageHandle> CreateImage(const ImageCreateParams& Params);
+    [[nodiscard]] Result<ImageHandle> CreateImage(const ImageCreateParams& Params);
     void DestroyImage(ImageHandle Image, u32 CurrentFrame);
 
     [[nodiscard]] VulkanImage* GetImage(ImageHandle Image);
@@ -123,7 +123,7 @@ private:
 
     eastl::hash_map<SamplerPreset, SamplerEntry> Samplers{};
 
-    RenderResult CreateSamplerDescriptors();
+    Status CreateSamplerDescriptors();
 
     void FlushPendingDestruction(u32 FrameIndex);
 

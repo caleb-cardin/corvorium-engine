@@ -44,7 +44,7 @@ VulkanShaderCache::~VulkanShaderCache()
     }
 }
 
-ResultValue<VulkanShaderCache> VulkanShaderCache::Create(VulkanCore* InCore, const eastl::vector<eastl::string>& IncludePaths)
+Result<VulkanShaderCache> VulkanShaderCache::Create(VulkanCore* InCore, const eastl::vector<eastl::string>& IncludePaths)
 {
     namespace SC = ShaderCompiler;
 
@@ -55,9 +55,9 @@ ResultValue<VulkanShaderCache> VulkanShaderCache::Create(VulkanCore* InCore, con
 
     ShaderCompiler::EnvironmentSettings env{};
     env.SearchPaths = IncludePaths;
-    SC::ResultValue<SC::CompileContext> result = SC::Compiler::CreateCompileContext(env);
-    CRVM_LOG_RETURN_IF(!result.has_value(),
-                       ResultError(RenderResult::InitializationFailed),
+    SC::Result<SC::CompileContext> result = SC::Compiler::CreateCompileContext(env);
+    CRVM_LOG_RETURN_IF(!result,
+                       Fail(Error::InitializationFailed),
                        VulkanLogger,
                        kError,
                        "Failed to create shader compiler context.");
@@ -65,11 +65,11 @@ ResultValue<VulkanShaderCache> VulkanShaderCache::Create(VulkanCore* InCore, con
     return VulkanShaderCache{InCore, eastl::make_unique<SC::CompileContext>(eastl::move(result.value()))};
 }
 
-ResultValue<ShaderStageHandle> VulkanShaderCache::GetOrCreateShader(const eastl::string& File, const eastl::string& EntryPoint)
+Result<ShaderStageHandle> VulkanShaderCache::GetOrCreateShader(const eastl::string& File, const eastl::string& EntryPoint)
 {
     ShaderCompiler::CompiledShader* compiledShader = GetOrLoadCompiledShader(File);
     CRVM_LOG_RETURN_IF(!compiledShader,
-                       ResultError(RenderResult::ShaderCompilationFailure),
+                       Fail(Error::ShaderCompilationFailure),
                        VulkanLogger,
                        kError,
                        "Failed to compile shader file: {}",
@@ -83,7 +83,7 @@ ResultValue<ShaderStageHandle> VulkanShaderCache::GetOrCreateShader(const eastl:
         }
     }
 
-    return ResultError(RenderResult::InternalError);
+    return Fail(Error::InternalError);
 }
 
 void VulkanShaderCache::DestroyShader(const ShaderStageHandle Handle)
@@ -109,10 +109,10 @@ static bool CheckVariableBoundary(const eastl::vector<ShaderCompiler::StageVaria
     return true;
 }
 
-ResultValue<ShaderProgramHandle> VulkanShaderCache::CreateShaderProgram(const ShaderProgramDesc& Desc)
+Result<ShaderProgramHandle> VulkanShaderCache::CreateShaderProgram(const ShaderProgramDesc& Desc)
 {
-    const RenderResult res = ValidateShaderProgram(Desc);
-    if (res != RenderResult::Success) return ResultError(res);
+    const auto status = ValidateShaderProgram(Desc);
+    if (!status) return Fail(status.error());
 
     for (const auto& handle: eastl::span{&Desc.Vertex, ShaderStages::kMaxStages})
     {
@@ -125,11 +125,11 @@ ResultValue<ShaderProgramHandle> VulkanShaderCache::CreateShaderProgram(const Sh
     return it->first;
 }
 
-ResultValue<ShaderProgramHandle> VulkanShaderCache::CreateShaderProgramFromFile(const eastl::string& File)
+Result<ShaderProgramHandle> VulkanShaderCache::CreateShaderProgramFromFile(const eastl::string& File)
 {
     ShaderCompiler::CompiledShader* compiledShader = GetOrLoadCompiledShader(File);
     CRVM_LOG_RETURN_IF(!compiledShader,
-                       ResultError(RenderResult::ShaderCompilationFailure),
+                       Fail(Error::ShaderCompilationFailure),
                        VulkanLogger,
                        kError,
                        "Failed to compile shader file: {}",
@@ -206,7 +206,7 @@ ShaderCompiler::CompiledShader* VulkanShaderCache::GetOrLoadCompiledShader(const
     return &CompiledShaders.find(File.c_str())->second;
 }
 
-static ResultValue<vk::ShaderStageFlags> GetNextPossibleShaderStages(const VulkanCore* Core, const vk::ShaderStageFlagBits Stage)
+static Result<vk::ShaderStageFlags> GetNextPossibleShaderStages(const VulkanCore* Core, const vk::ShaderStageFlagBits Stage)
 {
     const auto& config = Core->GetConfig();
     bool tesselationOn = config.DeviceFeatures.IsEnabled(Features::Features::TesselationShader);
@@ -255,14 +255,14 @@ static ResultValue<vk::ShaderStageFlags> GetNextPossibleShaderStages(const Vulka
         [[fallthrough]];
     case vk::ShaderStageFlagBits::eCallableKHR:
         CRVM_LOG(VulkanLogger, kError, "Raytracing shaders not supported");
-        return ResultError(RenderResult::NotSupported);
+        return Fail(Error::NotSupported);
     default:
         CRVM_ASSERT_MSG(false, "Invalid shader stage");
-        return ResultError(RenderResult::NotSupported);
+        return Fail(Error::NotSupported);
     }
 }
 
-ResultValue<ShaderStageHandle> VulkanShaderCache::GetOrCreateShaderObject(const eastl::string& File,
+Result<ShaderStageHandle> VulkanShaderCache::GetOrCreateShaderObject(const eastl::string& File,
                                                                           const char* EntryName,
                                                                           const ShaderCompiler::CompiledShaderEntryPoint& EntryPoint)
 {
@@ -277,13 +277,13 @@ ResultValue<ShaderStageHandle> VulkanShaderCache::GetOrCreateShaderObject(const 
     vk::ShaderCreateInfoEXT createInfo{};
     createInfo.stage = Util::ToVulkanType(EntryPoint.Stage);
     CRVM_LOG_RETURN_IF(!(SupportedStages & createInfo.stage),
-                       ResultError(RenderResult::NotSupported),
+                       Fail(Error::NotSupported),
                        VulkanLogger,
                        kError,
                        "Shader stage type not supported");
 
     const auto stagesRes = GetNextPossibleShaderStages(Core, createInfo.stage);
-    if (!stagesRes.has_value()) return {};
+    if (!stagesRes) return {};
     createInfo.nextStage = stagesRes.value();
     createInfo.codeType = vk::ShaderCodeTypeEXT::eSpirv;
     createInfo.codeSize = EntryPoint.ByteCode.size();
@@ -309,7 +309,7 @@ ResultValue<ShaderStageHandle> VulkanShaderCache::GetOrCreateShaderObject(const 
     return handle;
 }
 
-ResultValue<ShaderProgramHandle> VulkanShaderCache::CreateLinkedShaderProgram(const ShaderCompiler::CompiledShader& Compiled)
+Result<ShaderProgramHandle> VulkanShaderCache::CreateLinkedShaderProgram(const ShaderCompiler::CompiledShader& Compiled)
 {
     eastl::vector<const ShaderCompiler::CompiledShaderEntryPoint*> entryPoints{};
     entryPoints.reserve(Compiled.EntryPoints.size());
@@ -357,7 +357,7 @@ ResultValue<ShaderProgramHandle> VulkanShaderCache::CreateLinkedShaderProgram(co
 
     const vk::Device device = Core->GetDevice();
     const auto res = device.createShadersEXT(static_cast<u32>(createInfos.size()), createInfos.data(), nullptr, stagesStorage.Shaders.data());
-    CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, ResultError(RenderResult::InternalError), VulkanLogger, kError, "Failed to create linked shader program");
+    CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, Fail(Error::InternalError), VulkanLogger, kError, "Failed to create linked shader program");
 
     const auto [it, success] = LinkedShaderPrograms.try_emplace(ShaderProgramHandle::New(), eastl::move(stagesStorage));
     CRVM_ASSERT(success);
@@ -365,7 +365,7 @@ ResultValue<ShaderProgramHandle> VulkanShaderCache::CreateLinkedShaderProgram(co
     return it->first;
 }
 
-RenderResult VulkanShaderCache::ValidateShaderProgram(const ShaderProgramDesc& Desc) const
+Status VulkanShaderCache::ValidateShaderProgram(const ShaderProgramDesc& Desc) const
 {
     const eastl::vector<ShaderCompiler::StageVariable>* pInputs{nullptr};
     const eastl::vector<ShaderCompiler::StageVariable>* pOutputs{nullptr};
@@ -376,11 +376,11 @@ RenderResult VulkanShaderCache::ValidateShaderProgram(const ShaderProgramDesc& D
         const ShaderCompiler::CompiledShader& compiled = CompiledShaders.find(obj.File.c_str())->second;
         pOutputs = &compiled.EntryPoints.find(obj.GetHandleKey().c_str())->second.Outputs;
     }
-    else { return RenderResult::InvalidParameters; }
+    else { return Fail(Error::InvalidParameters); }
 
     // TODO : Tesselation & Geometry shader input/output verification
     CRVM_LOG_RETURN_IF(Desc.TessDomain || Desc.TessHull || Desc.Geometry,
-                       RenderResult::NotSupported,
+                       Fail(Error::NotSupported),
                        VulkanLogger,
                        kError,
                        "Tesselation & Geometry shaders unsupported");
@@ -388,7 +388,7 @@ RenderResult VulkanShaderCache::ValidateShaderProgram(const ShaderProgramDesc& D
     if (Desc.Fragment)
     {
         CRVM_LOG_RETURN_IF(!ShaderObjects.contains(Desc.Fragment),
-                           RenderResult::ResourceNotFound,
+                           Fail(Error::ResourceNotFound),
                            VulkanLogger,
                            kError,
                            "Attempting to create shader program with unknown fragment shader")
@@ -397,13 +397,13 @@ RenderResult VulkanShaderCache::ValidateShaderProgram(const ShaderProgramDesc& D
         const auto& inputs = compiled.EntryPoints.find(obj.GetHandleKey().c_str())->second.Inputs;
         const bool boundaryOk = CheckVariableBoundary(*pOutputs, inputs);
         CRVM_LOG_RETURN_IF(!boundaryOk,
-                           RenderResult::ShaderInterfaceMismatch,
+                           Fail(Error::ShaderInterfaceMismatch),
                            VulkanLogger,
                            kError,
                            "Attempted to create shader program with stage interface mismatch.");
     }
 
-    return RenderResult::Success;
+    return {};
 }
 
 void VulkanShaderCache::AddNullShaders(ShaderStages& Stages) const

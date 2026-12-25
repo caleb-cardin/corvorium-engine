@@ -44,7 +44,7 @@ Buffer<Type> Renderer::CreateBuffer(const BufferCreateParams& Params)
     CRVM_ASSERT(RenderCore);
     CRVM_ASSERT(Params.Access == Type); // TODO: theres a better way to handle this
     auto result = RenderCore->BufferCreate(Params);
-    CRVM_ASSERT(result.has_value());
+    CRVM_ASSERT(result);
     Buffer<Type> buffer{};
     buffer.Core = RenderCore.get();
     buffer.Handle = result.value();

@@ -41,7 +41,7 @@ WindowSystem::~WindowSystem()
 {
     for (auto& w : WindowArray)
     {
-        if (w.has_value())
+        if (w)
         {
             w.reset();
         }
@@ -65,7 +65,7 @@ void WindowSystem::GetAllWindows(WindowVector& OutWindows) const
 {
     for (const auto& opt : WindowArray)
     {
-        if (opt.has_value()) OutWindows.emplace_back(opt.value().GetWindowId());
+        if (opt) OutWindows.emplace_back(opt.value().GetWindowId());
     }
 }
 
@@ -109,7 +109,7 @@ eastl::optional<WindowId> WindowSystem::NewWindow(const u32 Width, const u32 Hei
 {
     for (WindowId i = 0; auto& opt : WindowArray)
     {
-        if (!opt.has_value())
+        if (!opt)
         {
             auto& win = WindowArray[i].emplace();
             Window::WindowCreateParams params {i};

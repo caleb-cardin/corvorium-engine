@@ -67,7 +67,7 @@ void PhysicalState::Reset()
     MouseState.WheelDelta = {};
     for (auto& opt: GamepadStates)
     {
-        if (!opt.has_value()) continue;
+        if (!opt) continue;
         for (auto& state : opt.value().ButtonStates)
         {
             state.Reset();

@@ -15,7 +15,7 @@ class VulkanCore;
 
 class VulkanBufferManager {
 public:
-    static ResultValue<VulkanBufferManager> Create(VulkanCore* Core);
+    static Result<VulkanBufferManager> Create(VulkanCore* Core);
 
     ~VulkanBufferManager();
 
@@ -25,14 +25,14 @@ public:
     VulkanBufferManager(VulkanBufferManager&&) noexcept = default;
     VulkanBufferManager& operator=(VulkanBufferManager&&) noexcept = default;
 
-    [[nodiscard]] ResultValue<BufferHandle> CreateBuffer(const BufferCreateParams& Params);
+    [[nodiscard]] Result<BufferHandle> CreateBuffer(const BufferCreateParams& Params);
     void DestroyBuffer(BufferHandle Buffer, u32 CurrentFrame);
 
-    [[nodiscard]] ResultValue<VulkanBuffer*> FindBuffer(BufferHandle Buffer, u32 ForFrameIndex);
-    [[nodiscard]] ResultValue<const VulkanBuffer*> FindBuffer(BufferHandle Buffer, u32 ForFrameIndex) const;
+    [[nodiscard]] Result<VulkanBuffer*> FindBuffer(BufferHandle Buffer, u32 ForFrameIndex);
+    [[nodiscard]] Result<const VulkanBuffer*> FindBuffer(BufferHandle Buffer, u32 ForFrameIndex) const;
 
-    [[nodiscard]] RenderResult WriteBufferRange(const BufferRange& Range, ByteView Data, BufferUploadMode Mode);
-    [[nodiscard]] ResultValue<DeviceAddress> GetBufferDeviceAddress(BufferHandle Buffer, u32 Frame);
+    [[nodiscard]] Status WriteBufferRange(const BufferRange& Range, ByteView Data, BufferUploadMode Mode);
+    [[nodiscard]] Result<DeviceAddress> GetBufferDeviceAddress(BufferHandle Buffer, u32 Frame);
 
     void NotifyFrameCompleted(u32 Frame);
 private:
@@ -49,9 +49,9 @@ private:
 
     eastl::array<eastl::vector<VulkanBuffer>, kMaxFramesInFlight> BuffersToDestroy{};
 
-    RenderResult WriteBufferRangeImmediate(const BufferRange& Range, ByteView Data);
-    RenderResult WriteBufferRangeBatched(const BufferRange& Range, ByteView Data);
-    RenderResult WriteBufferRangeAsync(const BufferRange& Range, ByteView Data);
+    Status WriteBufferRangeImmediate(const BufferRange& Range, ByteView Data);
+    Status WriteBufferRangeBatched(const BufferRange& Range, ByteView Data);
+    Status WriteBufferRangeAsync(const BufferRange& Range, ByteView Data);
 
     VulkanBufferManager() = default;
 };

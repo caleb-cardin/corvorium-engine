@@ -4,10 +4,9 @@ module;
 export module ResultValue;
 import std;
 
-export namespace Corvorium::Error {
+export namespace Corvorium {
 template<typename V, typename E>
-using ResultValueType = std::expected<V, E>;
-
+using ResultT = std::expected<V, E>;
 template<typename E>
-using ResultErrorType = std::unexpected<E>;
+using Fail = std::unexpected<E>;
 }

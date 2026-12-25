@@ -45,11 +45,11 @@ void RenderTarget::CreateOrRecreate()
         if (Size.X == 0 || Size.Y == 0) continue;
 
         auto imgRes = Core->ImageCreate(Size, colorFormat, ImageUsageFlagBits::ColorAttachment | ImageUsageFlagBits::ShaderResource);
-        CRVM_ASSERT(imgRes.has_value());
+        CRVM_ASSERT(imgRes);
         color = eastl::move(imgRes.value());
 
         imgRes = Core->ImageCreate(Size, depthFormat, ImageUsageFlagBits::DepthStencilAttachment);
-        CRVM_ASSERT(imgRes.has_value());
+        CRVM_ASSERT(imgRes);
         depth = eastl::move(imgRes.value());
     }
 }

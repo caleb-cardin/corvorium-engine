@@ -7,17 +7,16 @@ import ResultValue;
 import InputConsumer;
 export import InputTypes;
 
-namespace Corvorium {
-namespace Input {
+namespace Corvorium::Input {
 
-export enum class InputResult : u32 {
+export enum class Error : u32 {
 
 };
 
 export template<class V>
-using ResultValue = Error::ResultValueType<V, InputResult>;
+using Result = ResultT<V, Error>;
 
-export using ResultError = Error::ResultErrorType<InputResult>;
+export using Status = Result<void>;
 
 export enum class DeviceKind : u8 {
     Key,
@@ -31,5 +30,5 @@ export struct CRVM_API ControlId {
     u16 Code;
 };
 }
-}
+
 

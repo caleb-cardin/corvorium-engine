@@ -13,19 +13,20 @@ namespace Corvorium::VFS {
 
 class LooseFileSyncBackend : public IVFSBackend {
 public:
-    [[nodiscard]] ResultValue<ByteArray> ReadFile(const PhysicalPath& Path) noexcept override;
-    [[nodiscard]] FileError WriteFile(const PhysicalPath& Path, const ByteArray& Bytes) noexcept override;
+    [[nodiscard]] Result<ByteArray> ReadFile(const PhysicalPath& Path) noexcept override;
+    [[nodiscard]] Status WriteFile(const PhysicalPath& Path, const ByteArray& Bytes) noexcept override;
     [[nodiscard]] bool Exists(const PhysicalPath& Path) override;
 };
 
-ResultValue<ByteArray> LooseFileSyncBackend::ReadFile(const PhysicalPath& Path) noexcept
+// TODO: I dont think these are used, and otherwise it reads a bit weirdly. This module needs attention.
+
+Result<ByteArray> LooseFileSyncBackend::ReadFile(const PhysicalPath& Path) noexcept
 {
     CRVM_LOG_RETURN_IF(!Exists(Path),
-                       ResultError(FileError::FileNotFound),
+                       Fail(Error::FileNotFound),
                        VfsLogger,
                        kError,
-                       "Read file failed: {}",
-                       ToCStr(FileError::FileNotFound));
+                       "File not found");
 
     const std::filesystem::path path{Path.c_str()};
 
@@ -33,7 +34,7 @@ ResultValue<ByteArray> LooseFileSyncBackend::ReadFile(const PhysicalPath& Path) 
     file.open(path, std::ios::in | std::ios::binary | std::ios::ate);
 
     CRVM_LOG_RETURN_IF(!file.is_open(),
-                       ResultError(FileError::InternalError),
+                       Fail(Error::InternalError),
                        VfsLogger,
                        kError,
                        "Failed to open file for read: {}",
@@ -44,7 +45,7 @@ ResultValue<ByteArray> LooseFileSyncBackend::ReadFile(const PhysicalPath& Path) 
     file.seekg(0, std::ios::beg);
     bytes.resize(size);
     CRVM_LOG_RETURN_IF(!file.read(reinterpret_cast<char*>(bytes.data()), size),
-                       ResultError(FileError::InternalError),
+                       Fail(Error::InternalError),
                        VfsLogger,
                        kError,
                        "Failed to read file : {}",
@@ -52,14 +53,14 @@ ResultValue<ByteArray> LooseFileSyncBackend::ReadFile(const PhysicalPath& Path) 
     return std::move(bytes);
 }
 
-FileError LooseFileSyncBackend::WriteFile(const PhysicalPath& Path, const ByteArray& Bytes) noexcept
+Status LooseFileSyncBackend::WriteFile(const PhysicalPath& Path, const ByteArray& Bytes) noexcept
 {
     CRVM_LOG_RETURN_IF(!Exists(Path),
-                       FileError::FileNotFound,
+                       Fail(Error::FileNotFound),
                        VfsLogger,
                        kError,
-                       "Write file failed: {}",
-                       ToCStr(FileError::FileNotFound));
+                       "File write failed, file not found {}",
+                       Path.c_str());
 
     const std::filesystem::path path{Path.c_str()};
 
@@ -67,7 +68,7 @@ FileError LooseFileSyncBackend::WriteFile(const PhysicalPath& Path, const ByteAr
     file.open(path, std::ios::out | std::ios::binary);
 
     CRVM_LOG_RETURN_IF(!file.is_open(),
-                       FileError::InternalError,
+                       Fail(Error::InternalError),
                        VfsLogger,
                        kError,
                        "Failed to open file for write: {}",
@@ -75,13 +76,13 @@ FileError LooseFileSyncBackend::WriteFile(const PhysicalPath& Path, const ByteAr
 
 
     CRVM_LOG_RETURN_IF(!file.write(reinterpret_cast<const char*>(Bytes.data()), Bytes.size()),
-                       FileError::InternalError,
+                       Fail(Error::InternalError),
                        VfsLogger,
                        kError,
                        "Failed to write file : {}",
                        path.string());
 
-    return FileError::Success;
+    return {};
 }
 
 bool LooseFileSyncBackend::Exists(const PhysicalPath& Path)

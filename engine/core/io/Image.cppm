@@ -18,7 +18,7 @@ export struct ImageData {
 
 export class Image {
 public:
-    static ResultValue<ImageData> DecodeImage(ConstByteView EncodedImage);
+    static Result<ImageData> DecodeImage(ConstByteView EncodedImage);
 
 
 private:

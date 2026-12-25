@@ -74,7 +74,7 @@ public:
         return Mount(eastl::string{Prefix}, Backend, PhysicalPath, Flags);
     }
 
-    ResultValue<VirtualPathInfo> Resolve(const VirtualPath& Path)
+    Result<VirtualPathInfo> Resolve(const VirtualPath& Path)
     {
         const auto index = Path.find_first_of(kMountPathDelimiter) + kMountPathDelimiterSize;
         const eastl::string prefix = Path.substr(0, index);
@@ -102,7 +102,7 @@ public:
 
         CRVM_LOG(VfsLogger, kWarning, "Resource \"{}\" could not be resolved.", Path.c_str());
 
-        return ResultError(FileError::FileNotFound);
+        return Fail(Error::FileNotFound);
     }
 
 private:

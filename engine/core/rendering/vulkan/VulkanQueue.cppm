@@ -89,7 +89,7 @@ public:
     QueueManager(QueueManager&&) = default;
     QueueManager& operator=(QueueManager&&) = default;
 
-    static ResultValue<QueueManager> Create(vk::Instance Instance,
+    static Result<QueueManager> Create(vk::Instance Instance,
                                             vk::PhysicalDevice PhysDevice,
                                             eastl::vector<vk::DeviceQueueCreateInfo>& OutQueueCreateInfos);
 
@@ -125,7 +125,7 @@ public:
         return Roles[u32(Role)]->Family;
     }
 
-    ResultValue<u32> GetFirstFamily(QueueRoleFlags Role) const
+    Result<u32> GetFirstFamily(QueueRoleFlags Role) const
     {
         CRVM_ASSERT(Bound);
         for (const auto& q: Queues)
@@ -135,7 +135,7 @@ public:
                 return q->GetFamily();
             }
         }
-        return ResultError(RenderResult::InternalError);
+        return Fail(Error::InternalError);
     }
 
 private:

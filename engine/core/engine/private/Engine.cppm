@@ -42,15 +42,15 @@ eastl::unique_ptr<Engine> Engine::CreateInstance()
     eastl::vector<eastl::string> shaderPaths{};
     shaderPaths.reserve(2);
     auto resolved = engine.FileSystem->ResolveVirtualPath("shaders://");
-    CRVM_ASSERT(resolved.has_value());
+    CRVM_ASSERT(resolved);
     shaderPaths.emplace_back(eastl::move(resolved.value()));
 
     resolved = engine.FileSystem->ResolveVirtualPath("shaders://include/");
-    CRVM_ASSERT(resolved.has_value());
+    CRVM_ASSERT(resolved);
     shaderPaths.emplace_back(eastl::move(resolved.value()));
 
     resolved = engine.FileSystem->ResolveVirtualPath("shaders://modules/");
-    CRVM_ASSERT(resolved.has_value());
+    CRVM_ASSERT(resolved);
     shaderPaths.emplace_back(eastl::move(resolved.value()));
 
     engine.Renderer = eastl::make_unique<Rendering::Renderer>();
@@ -78,14 +78,14 @@ void Engine::Tick(Client& TickClient)
 
     TickClient.Update(dt);
 
-    if (Renderer->GetCore()->BeginFrame() == Rendering::RenderResult::Success)
+    if (Renderer->GetCore()->BeginFrame())
     {
         BeginWindows();
 
         TickClient.Render();
 
-        auto res = Renderer->GetCore()->EndFrame();
-        CRVM_ASSERT(res == Rendering::RenderResult::Success);
+        auto status = Renderer->GetCore()->EndFrame();
+        CRVM_ASSERT(status);
     }
 }
 
@@ -129,8 +129,7 @@ void Engine::BeginWindows()
 
     for (const auto id: windows)
     {
-        const auto res = Renderer->GetCore()->BeginWindow(id);
-        if (res == Rendering::RenderResult::Success) ActiveWindows.emplace_back(id);
+        if (Renderer->GetCore()->BeginWindow(id)) ActiveWindows.emplace_back(id);
     }
 }
 }

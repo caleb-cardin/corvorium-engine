@@ -16,8 +16,7 @@ export using ByteArray = eastl::vector<u8>;
 export using VirtualPath = eastl::string;
 export using PhysicalPath = eastl::string;
 
-export enum class FileError : u32 {
-    Success = 0,
+export enum class Error : u32 {
     FileNotFound,
     PermissionDenied,
     NotADirectory,
@@ -28,9 +27,10 @@ export enum class FileError : u32 {
     Unknown,
 };
 
-export template<typename V>
-using ResultValue = Error::ResultValueType<V, FileError>;
-export using ResultError = Error::ResultErrorType<FileError>;
+export template<class V>
+using Result = ResultT<V, Error>;
+
+export using Status = Result<void>;
 
 // Auto will find any prefix-matching mounts and copy the flags, or default to R/W
 export enum class MountFlagBits : u8 {
@@ -86,26 +86,6 @@ private:
 template<typename T>
 eastl::atomic<u64> AssetHandle<T>::NextHandle = 0;
 
-const char* ToCStr(const FileError Error)
-{
-    switch (Error)
-    {
-    case FileError::Success:
-        return "Success";
-    case FileError::FileNotFound:
-        return "FileNotFound";
-    case FileError::PermissionDenied:
-        return "PermissionDenied";
-    case FileError::NotADirectory:
-        return "NotADirectory";
-    case FileError::IsADirectory:
-        return "IsADirectory";
-    case FileError::NameLength:
-        return "NameLength";
-    default:
-        return "Unknown";
-    }
-}
 class IVFSBackend;
 
 struct VirtualPathInfo {

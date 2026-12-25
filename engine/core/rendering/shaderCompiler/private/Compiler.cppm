@@ -32,7 +32,7 @@ void Compiler::Shutdown()
     }
 }
 
-ResultValue<CompileContext> Compiler::CreateCompileContext(const EnvironmentSettings& EnvSettings)
+Result<CompileContext> Compiler::CreateCompileContext(const EnvironmentSettings& EnvSettings)
 {
     slang::SessionDesc sessionDesc{};
     sessionDesc.defaultMatrixLayoutMode = SLANG_MATRIX_LAYOUT_COLUMN_MAJOR;
@@ -81,7 +81,7 @@ ResultValue<CompileContext> Compiler::CreateCompileContext(const EnvironmentSett
     SlangResult res = g_pGlobalSession->createSession(sessionDesc, context.Session.writeRef());
 
     CRVM_LOG_RETURN_IF(SLANG_FAILED(res),
-                       ResultError(ShaderCompilerResult::InitializationError),
+                       Fail(Error::InitializationError),
                        ShaderCompilerLogger,
                        kError,
                        "Failed to initialize shader compile context.")

@@ -22,13 +22,13 @@ import :Utils;
 import Flags;
 
 namespace Corvorium::ShaderCompiler {
-ResultValue<CompiledShader> CompileContext::CompileShader(const eastl::string& ShaderFile) const
+Result<CompiledShader> CompileContext::CompileShader(const eastl::string& ShaderFile) const
 {
     CRVM_ASSERT(Session.get());
     Slang::ComPtr<slang::IBlob> diagnostics;
     const Slang::ComPtr<slang::IModule> module{Session->loadModule(ShaderFile.c_str(), diagnostics.writeRef())};
     CRVM_LOG_RETURN_IF(!module,
-                       ResultError(ShaderCompilerResult::ShaderCompileFailure),
+                       Fail(Error::ShaderCompileFailure),
                        ShaderCompilerLogger,
                        kError,
                        "Failed to load shader module: {}",
@@ -53,7 +53,7 @@ ResultValue<CompiledShader> CompileContext::CompileShader(const eastl::string& S
             composite.writeRef(),
             diagnostics.writeRef());
         CRVM_LOG_RETURN_IF(SLANG_FAILED(res),
-                           ResultError(ShaderCompilerResult::ShaderCompileFailure),
+                           Fail(Error::ShaderCompileFailure),
                            ShaderCompilerLogger,
                            kError,
                            "Failed to compose shader: {}",
@@ -62,7 +62,7 @@ ResultValue<CompiledShader> CompileContext::CompileShader(const eastl::string& S
         Slang::ComPtr<slang::IComponentType> linkedProg{nullptr};
         res = composite->link(linkedProg.writeRef(), diagnostics.writeRef());
         CRVM_LOG_RETURN_IF(SLANG_FAILED(res),
-                           ResultError(ShaderCompilerResult::ShaderCompileFailure),
+                           Fail(Error::ShaderCompileFailure),
                            ShaderCompilerLogger,
                            kError,
                            "Failed to link shader program: {}",
@@ -71,14 +71,14 @@ ResultValue<CompiledShader> CompileContext::CompileShader(const eastl::string& S
         Slang::ComPtr<slang::IBlob> byteCodeBlob{nullptr};
         res = linkedProg->getEntryPointCode(0, 0, byteCodeBlob.writeRef(), diagnostics.writeRef());
         CRVM_LOG_RETURN_IF(SLANG_FAILED(res),
-                           ResultError(ShaderCompilerResult::ShaderCompileFailure),
+                           Fail(Error::ShaderCompileFailure),
                            ShaderCompilerLogger,
                            kError,
                            "Failed to get shader byte code: {}",
                            reinterpret_cast<const char*>(diagnostics->getBufferPointer()));
 
-        const auto reflectRes = ReflectCompiledShader(linkedProg, byteCodeBlob, compiledShader);
-        if (reflectRes != ShaderCompilerResult::Success) return ResultError(reflectRes);
+        const auto status = ReflectCompiledShader(linkedProg, byteCodeBlob, compiledShader);
+        if (!status) return Fail(status.error());
     }
 
     return compiledShader;
@@ -126,7 +126,7 @@ static StageVariable::ScalarType GetScalarType(const slang::TypeReflection::Scal
     }
 }
 
-static ShaderCompilerResult GetStageVariableRecurse(slang::VariableLayoutReflection* VarLayout,
+static Status GetStageVariableRecurse(slang::VariableLayoutReflection* VarLayout,
                                                     const u32 ParentLocation,
                                                     const slang::ParameterCategory Category,
                                                     eastl::vector<StageVariable>& OutVariables)
@@ -134,7 +134,7 @@ static ShaderCompilerResult GetStageVariableRecurse(slang::VariableLayoutReflect
     if (const char* semName = VarLayout->getSemanticName())
     {
         if (const eastl::string_view semNameView = semName; semNameView.starts_with("SV_"))
-            return ShaderCompilerResult::Success;
+            return {};
     }
 
     const u32 location = ParentLocation + static_cast<u32>(VarLayout->getOffset(Category));
@@ -148,7 +148,7 @@ static ShaderCompilerResult GetStageVariableRecurse(slang::VariableLayoutReflect
         for (u32 i = 0; i < fieldCount; ++i)
         {
             auto res = GetStageVariableRecurse(typeLayout->getFieldByIndex(i), location, Category, OutVariables);
-            if (res != ShaderCompilerResult::Success) return res;
+            if (!res) return res;
         }
         break;
     }
@@ -169,19 +169,19 @@ static ShaderCompilerResult GetStageVariableRecurse(slang::VariableLayoutReflect
     }
     default:
         CRVM_LOG(ShaderCompilerLogger, kError, "Unhandled variable kind");
-        return ShaderCompilerResult::InternalError;
+        return Fail(Error::InternalError);
     }
-    return ShaderCompilerResult::Success;
+    return {};
 }
 
-ShaderCompilerResult CompileContext::ReflectCompiledShader(const Slang::ComPtr<slang::IComponentType>& InLinked,
+Status CompileContext::ReflectCompiledShader(const Slang::ComPtr<slang::IComponentType>& InLinked,
                                                            const Slang::ComPtr<slang::IBlob>& ByteCode,
                                                            CompiledShader& OutCompiled)
 {
     Slang::ComPtr<slang::IBlob> diagnostics{};
     slang::ProgramLayout* programLayout = InLinked->getLayout(0, diagnostics.writeRef());
     CRVM_LOG_RETURN_IF(!programLayout,
-                       ShaderCompilerResult::ShaderCompileFailure,
+                       Fail(Error::ShaderCompileFailure),
                        ShaderCompilerLogger,
                        kError,
                        "Failed to get shader layout: {}",
@@ -189,7 +189,7 @@ ShaderCompilerResult CompileContext::ReflectCompiledShader(const Slang::ComPtr<s
 
     const u32 entryPointCount = static_cast<u32>(programLayout->getEntryPointCount());
     CRVM_LOG_RETURN_IF(entryPointCount != 1,
-                       ShaderCompilerResult::InternalError,
+                       Fail(Error::InternalError),
                        ShaderCompilerLogger,
                        kError,
                        "Unexpected entry point count: {} != 1",
@@ -207,12 +207,12 @@ ShaderCompilerResult CompileContext::ReflectCompiledShader(const Slang::ComPtr<s
     {
         slang::VariableLayoutReflection* outVarLayout = entryPoint->getResultVarLayout();
         CRVM_LOG_RETURN_IF(!outVarLayout,
-                           ShaderCompilerResult::InvalidShaderFile,
+                           Fail(Error::InvalidShaderFile),
                            ShaderCompilerLogger,
                            kError,
                            "Vertex shader returns void. 'out' parameters are unsupported, use a return struct instead.")
-        const auto res = GetStageVariableRecurse(outVarLayout, 0, slang::ParameterCategory::VaryingOutput, compiledEntry.Outputs);
-        if (res != ShaderCompilerResult::Success) return res;
+        const auto status = GetStageVariableRecurse(outVarLayout, 0, slang::ParameterCategory::VaryingOutput, compiledEntry.Outputs);
+        if (!status) return status;
     }
 
     // Shader Inputs:
@@ -222,8 +222,8 @@ ShaderCompilerResult CompileContext::ReflectCompiledShader(const Slang::ComPtr<s
         for (u32 i = 0; i < parameterCount; ++i)
         {
             slang::VariableLayoutReflection* inVarLayout = entryPoint->getParameterByIndex(i);
-            const auto res = GetStageVariableRecurse(inVarLayout, 0, slang::ParameterCategory::VaryingInput, compiledEntry.Inputs);
-            if (res != ShaderCompilerResult::Success) return res;
+            const auto status = GetStageVariableRecurse(inVarLayout, 0, slang::ParameterCategory::VaryingInput, compiledEntry.Inputs);
+            if (!status) return status;
         }
     }
 
@@ -233,6 +233,6 @@ ShaderCompilerResult CompileContext::ReflectCompiledShader(const Slang::ComPtr<s
     it->second.ByteCode.resize(ByteCode->getBufferSize());
     std::memcpy(it->second.ByteCode.data(), ByteCode->getBufferPointer(), ByteCode->getBufferSize());
 
-    return ShaderCompilerResult::Success;
+    return {};
 }
 }

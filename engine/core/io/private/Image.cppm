@@ -19,7 +19,7 @@ import :Utils;
 import std;
 
 namespace Corvorium::IO {
-ResultValue<ImageData> Image::DecodeImage(ConstByteView EncodedImage)
+Result<ImageData> Image::DecodeImage(ConstByteView EncodedImage)
 {
     int w, h, channels;
     unsigned char* pData = stbi_load_from_memory(
@@ -29,7 +29,7 @@ ResultValue<ImageData> Image::DecodeImage(ConstByteView EncodedImage)
         &h,
         &channels,
         4);
-    CRVM_LOG_RETURN_IF(!pData, ResultError(IOError::DecodeFailure), IOLogger, kError, "Failed to decode image file: {}", stbi_failure_reason());
+    CRVM_LOG_RETURN_IF(!pData, Fail(Error::DecodeFailure), IOLogger, kError, "Failed to decode image file: {}", stbi_failure_reason());
 
     CRVM_LOG_IF(channels != 4, IOLogger, kWarning, "Converting image with {} channels to RGBA. Possible wasted memory.", channels);
 

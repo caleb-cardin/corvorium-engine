@@ -47,14 +47,14 @@ bool VulkanCore::Initialize(const RenderCreateParams& Params)
 
     eastl::vector<vk::DeviceQueueCreateInfo> queueCreateInfos;
     auto queueManagerRes = QueueManager::Create(Instance, PhysicalDevice, queueCreateInfos);
-    if (!queueManagerRes.has_value())
+    if (!queueManagerRes)
     {
         Teardown();
         return false;
     }
     QueueManager = eastl::move(queueManagerRes.value());
 
-    if (auto deviceRes = InitDevice(queueCreateInfos); deviceRes != RenderResult::Success)
+    if (const auto status = InitDevice(queueCreateInfos); !status)
     {
         Teardown();
         return false;
@@ -73,7 +73,7 @@ bool VulkanCore::Initialize(const RenderCreateParams& Params)
     }
 
     auto bindlessRes = VulkanBindlessManager::Create(this);
-    if (!bindlessRes.has_value())
+    if (!bindlessRes)
     {
         Teardown();
         return false;
@@ -81,7 +81,7 @@ bool VulkanCore::Initialize(const RenderCreateParams& Params)
     BindlessManager = eastl::make_unique<VulkanBindlessManager>(eastl::move(bindlessRes.value()));
 
     auto bufferRes = VulkanBufferManager::Create(this);
-    if (!bufferRes.has_value())
+    if (!bufferRes)
     {
         Teardown();
         return false;
@@ -90,7 +90,7 @@ bool VulkanCore::Initialize(const RenderCreateParams& Params)
 
     // Shader cache needs to be created after BindlessManager
     auto shaderCacheResult = VulkanShaderCache::Create(this, Params.ShaderIncludePaths);
-    if (!shaderCacheResult.has_value())
+    if (!shaderCacheResult)
     {
         Teardown();
         return false;
@@ -113,7 +113,7 @@ bool VulkanCore::OnWindowOpened(const Windowing::WindowOpenEvent& Event)
     };
 
     auto scRes = VulkanSwapchain::Create(params);
-    CRVM_ASSERT_MSG(scRes.has_value(), "Failed to create swapchain");
+    CRVM_ASSERT_MSG(scRes, "Failed to create swapchain");
     Swapchains.emplace_back_unsorted(Event.WindowId, eastl::move(scRes.value()));
 
     return true;
@@ -139,7 +139,7 @@ bool VulkanCore::OnWindowClosed(const Windowing::WindowCloseEvent& Event)
     return false;
 }
 
-RenderResult VulkanCore::BeginFrame()
+Status VulkanCore::BeginFrame()
 {
     CurrentFrame = (CurrentFrame + 1) % kMaxFramesInFlight;
     vk::Result res = Device.waitForFences(1, &FrameDatas[CurrentFrame].InFlightFence, true, kMaxTimeout);
@@ -151,62 +151,62 @@ RenderResult VulkanCore::BeginFrame()
 
     FrameActiveSwapchains.clear();
 
-    return RenderResult::Success;
+    return {};
 }
 
-RenderResult VulkanCore::BeginWindow(u16 Window)
+Status VulkanCore::BeginWindow(u16 Window)
 {
     auto it = Swapchains.find(Window);
     CRVM_LOG_RETURN_IF(it == Swapchains.end(),
-                       RenderResult::InvalidHandle,
+                       Fail(Error::InvalidHandle),
                        VulkanLogger,
                        kWarning,
                        "Invalid window handle passed to RenderDevice::BeginWindow()");
 
     VulkanSwapchain& swapchain = it->second;
 
-    if (swapchain.IsMinimized()) return RenderResult::WindowMinimized;
+    if (swapchain.IsMinimized()) return Fail(Error::WindowMinimized);
 
     if (swapchain.IsOutOfDate())
     {
-        auto res = swapchain.CreateOrRecreateSwapchain();
-        if (res != RenderResult::Success) return res;
+        const auto err = swapchain.CreateOrRecreateSwapchain();
+        if (!err) return err;
     }
 
     vk::Result res = swapchain.AcquireImage(CurrentFrame);
     if (res == vk::Result::eErrorOutOfDateKHR)
     {
-        return RenderResult::SwapchainOOD;
+        return Fail(Error::SwapchainOOD);
     }
     else if (res != vk::Result::eSuccess && res != vk::Result::eSuboptimalKHR)
     {
         CRVM_ASSERT_MSG(false, "BeginFrame() failed.");
-        return RenderResult::InternalError;
+        return Fail(Error::InternalError);
     }
 
     FrameActiveSwapchains.emplace_back(Window);
-    return RenderResult::Success;
+    return {};
 }
 
-ResultValue<CommandBuffer> VulkanCore::AllocateCommandBuffer(const Windowing::WindowId Window, const i32 Priority)
+Result<CommandBuffer> VulkanCore::AllocateCommandBuffer(const Windowing::WindowId Window, const i32 Priority)
 {
     CRVM_LOG_RETURN_IF(eastl::find(FrameActiveSwapchains.begin(), FrameActiveSwapchains.end(), Window) == FrameActiveSwapchains.end(),
-                       ResultError(RenderResult::NotReady),
+                       Fail(Error::NotReady),
                        VulkanLogger,
                        kWarning,
                        "Attempting to allocate command buffer for window that has not been begun. Forgot to call BeginWindow(WindowHandle)");
 
     auto it = Swapchains.find(Window);
     CRVM_LOG_RETURN_IF(it == Swapchains.end(),
-                       ResultError(RenderResult::InvalidHandle),
+                       Fail(Error::InvalidHandle),
                        VulkanLogger,
                        kError,
                        "Invalid window handle passed to RenderDevice::AllocateCommandBuffer()");
 
     VulkanSwapchain& swapchain = it->second;
 
-    if (swapchain.IsMinimized()) return ResultError(RenderResult::WindowMinimized);
-    if (swapchain.IsOutOfDate()) return ResultError(RenderResult::SwapchainOOD);
+    if (swapchain.IsMinimized()) return Fail(Error::WindowMinimized);
+    if (swapchain.IsOutOfDate()) return Fail(Error::SwapchainOOD);
 
     vk::CommandBuffer cb;
     vk::Result res = swapchain.AllocateCommandBuffer(CurrentFrame, Priority, cb);
@@ -215,7 +215,7 @@ ResultValue<CommandBuffer> VulkanCore::AllocateCommandBuffer(const Windowing::Wi
     return CommandBuffer{eastl::make_unique<CommandBufferImpl>(VulkanCommandBuffer{this, &swapchain, cb})};
 }
 
-RenderResult VulkanCore::EndFrame()
+Status VulkanCore::EndFrame()
 {
     BindlessManager->UpdateAndFlushDescriptors();
 
@@ -244,12 +244,12 @@ RenderResult VulkanCore::EndFrame()
     }
 
     vk::Result res = Device.resetFences(1, &FrameDatas[CurrentFrame].InFlightFence);
-    CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, RenderResult::InternalError, VulkanLogger, kError, "Failed to reset frame fence");
+    CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, Fail(Error::InternalError), VulkanLogger, kError, "Failed to reset frame fence");
 
     VulkanQueue* graphicsQueue = QueueManager.Get(QueueRole::Graphics);
     res = graphicsQueue->Submit(submitInfos, FrameDatas[CurrentFrame].InFlightFence);
-    CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, RenderResult::InternalError, VulkanLogger, kError, "Failed to submit commands");
-    if (FrameActiveSwapchains.empty()) return RenderResult::Success;
+    CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, Fail(Error::InternalError), VulkanLogger, kError, "Failed to submit commands");
+    if (FrameActiveSwapchains.empty()) return {};
 
     eastl::vector<vk::Result> results{};
     results.resize(FrameActiveSwapchains.size());
@@ -273,10 +273,10 @@ RenderResult VulkanCore::EndFrame()
         i++;
     }
 
-    CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, RenderResult::InternalError, VulkanLogger, kError, "Failed to present frame");
+    CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, Fail(Error::InternalError), VulkanLogger, kError, "Failed to present frame");
 
     FrameActiveSwapchains.clear();
-    return RenderResult::Success;
+    return {};
 }
 
 void VulkanCore::GetRenderTargetFormats(Format* Color, Format* Depth) const
@@ -291,7 +291,7 @@ void VulkanCore::GetRenderTargetFormats(Format* Color, Format* Depth) const
     }
 }
 
-ResultValue<ShaderStageHandle> VulkanCore::ShaderCreate(const eastl::string& File, const eastl::string& EntryPoint)
+Result<ShaderStageHandle> VulkanCore::ShaderCreate(const eastl::string& File, const eastl::string& EntryPoint)
 {
     return ShaderCache->GetOrCreateShader(File, EntryPoint);
 }
@@ -301,12 +301,12 @@ void VulkanCore::ShaderDestroy(const ShaderStageHandle Shader)
     ShaderCache->DestroyShader(Shader);
 }
 
-ResultValue<ShaderProgramHandle> VulkanCore::ShaderProgramCreate(const ShaderProgramDesc& Desc)
+Result<ShaderProgramHandle> VulkanCore::ShaderProgramCreate(const ShaderProgramDesc& Desc)
 {
     return ShaderCache->CreateShaderProgram(Desc);
 }
 
-ResultValue<ShaderProgramHandle> VulkanCore::ShaderProgramCreateFromFile(const eastl::string& File)
+Result<ShaderProgramHandle> VulkanCore::ShaderProgramCreateFromFile(const eastl::string& File)
 {
     return ShaderCache->CreateShaderProgramFromFile(File);
 }
@@ -316,12 +316,12 @@ void VulkanCore::ShaderProgramDestroy(const ShaderProgramHandle Program)
     return ShaderCache->DestroyShaderProgram(Program);
 }
 
-ResultValue<ImageHandle> VulkanCore::ImageCreate(const Size2Du Size, const Format Format, const ImageUsageFlags Usage)
+Result<ImageHandle> VulkanCore::ImageCreate(const Size2Du Size, const Format Format, const ImageUsageFlags Usage)
 {
     return ImageCreate(Size3Du{Size.X, Size.Y, 1}, Format, Usage);
 }
 
-ResultValue<ImageHandle> VulkanCore::ImageCreate(const Size3Du Size, const Format Format, const ImageUsageFlags Usage)
+Result<ImageHandle> VulkanCore::ImageCreate(const Size3Du Size, const Format Format, const ImageUsageFlags Usage)
 {
     ImageCreateParams params{};
     params.Core = this;
@@ -337,7 +337,7 @@ ResultValue<ImageHandle> VulkanCore::ImageCreate(const Size3Du Size, const Forma
                                : eastl::span<u32>{queueFamilies.data(), 1};
 
     auto imgResult = BindlessManager->CreateImage(params);
-    if (!imgResult.has_value()) return ResultError(imgResult.error());
+    if (!imgResult) return Fail(imgResult.error());
 
     return imgResult.value();
 }
@@ -347,18 +347,18 @@ void VulkanCore::ImageDestroy(const ImageHandle Image)
     BindlessManager->DestroyImage(Image, CurrentFrame);
 }
 
-RenderResult VulkanCore::ImageUploadBatchSync(const eastl::span<ImageUpload> Uploads, eastl::vector<RenderResult>& Results)
+Status VulkanCore::ImageUploadBatchSync(const eastl::span<ImageUpload> Uploads, eastl::vector<Status>& Results)
 {
-    if (Uploads.empty()) return RenderResult::Success;
+    if (Uploads.empty()) return {};
     Results.clear();
-    Results.resize(Uploads.size(), RenderResult::Success);
+    Results.resize(Uploads.size(), {});
 
     // TODO: all uploads/readbacks should go through a shared source, managing this better than a temporary transient pool
     vk::CommandPoolCreateInfo poolInfo{};
     poolInfo.flags = vk::CommandPoolCreateFlagBits::eTransient;
     poolInfo.queueFamilyIndex = QueueManager.GetFamily(QueueRole::Transfer);
     auto commandPoolRes = Device.createCommandPool(poolInfo);
-    CRVM_LOG_RETURN_IF(!commandPoolRes.has_value(), RenderResult::InternalError, VulkanLogger, kError, "Failed to upload to image");
+    CRVM_LOG_RETURN_IF(!commandPoolRes.has_value(), Fail(Error::InternalError), VulkanLogger, kError, "Failed to upload to image");
     vk::CommandPool pool = commandPoolRes.value;
 
     vk::CommandBufferAllocateInfo cmdInfo{};
@@ -367,11 +367,11 @@ RenderResult VulkanCore::ImageUploadBatchSync(const eastl::span<ImageUpload> Upl
 
     vk::CommandBuffer cmdBuf;
     vk::Result res = Device.allocateCommandBuffers(&cmdInfo, &cmdBuf);
-    CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, RenderResult::InternalError, VulkanLogger, kError, "Failed to upload to image");
+    CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, Fail(Error::InternalError), VulkanLogger, kError, "Failed to upload to image");
 
     vk::CommandBufferBeginInfo beginInfo{};
     res = cmdBuf.begin(beginInfo);
-    CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, RenderResult::InternalError, VulkanLogger, kError, "Failed to upload to image");
+    CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, Fail(Error::InternalError), VulkanLogger, kError, "Failed to upload to image");
 
     u64 stagingSize = 0;
     for (const auto& upload : Uploads)
@@ -380,7 +380,7 @@ RenderResult VulkanCore::ImageUploadBatchSync(const eastl::span<ImageUpload> Upl
         stagingSize = (stagingSize + align - 1) / align * align + upload.Data.size();
     }
     auto bufferRes = VulkanBuffer::CreateStaging(this, stagingSize);
-    CRVM_LOG_RETURN_IF(!bufferRes.has_value(), bufferRes.error(), VulkanLogger, kError, "Failed to upload to image");
+    CRVM_LOG_RETURN_IF(!bufferRes, Fail(bufferRes.error()), VulkanLogger, kError, "Failed to upload to image");
     VulkanBuffer buffer = eastl::move(bufferRes.value());
 
     auto* staging = static_cast<u8*>(buffer.GetMapped());
@@ -404,7 +404,7 @@ RenderResult VulkanCore::ImageUploadBatchSync(const eastl::span<ImageUpload> Upl
         if (!image)
         {
             CRVM_LOG(VulkanLogger, kError, "Image not found for upload");
-            Results[i++] = RenderResult::ResourceNotFound;
+            Results[i++] = Fail(Error::ResourceNotFound);
             continue;
         }
 
@@ -512,19 +512,19 @@ RenderResult VulkanCore::ImageUploadBatchSync(const eastl::span<ImageUpload> Upl
     Device.destroyFence(fence);
     Device.destroyCommandPool(pool);
 
-    return RenderResult::Success;
+    return {};
 }
 
-ResultValue<Shader::TextureAccessor> VulkanCore::CreateAccessorData(ImageHandle Image, SamplerPreset Sampler)
+Result<Shader::TextureAccessor> VulkanCore::CreateAccessorData(ImageHandle Image, SamplerPreset Sampler)
 {
     VulkanImage* image = BindlessManager->GetImage(Image);
-    CRVM_LOG_RETURN_IF(!image, ResultError(RenderResult::ResourceNotFound), VulkanLogger, kError, "Image resource does not exist");
+    CRVM_LOG_RETURN_IF(!image, Fail(Error::ResourceNotFound), VulkanLogger, kError, "Image resource does not exist");
     u32 ImageSlot = BindlessManager->GetBindlessImageIndex(Image, BindlessAccess::Sampled);
     u32 SamplerSlot = BindlessManager->GetBindlessSamplerIndex(Sampler);
     return Shader::TextureAccessor{ImageSlot, SamplerSlot};
 }
 
-ResultValue<BufferHandle> VulkanCore::BufferCreate(const BufferCreateParams& Params)
+Result<BufferHandle> VulkanCore::BufferCreate(const BufferCreateParams& Params)
 {
     return BufferManager->CreateBuffer(Params);
 }
@@ -534,17 +534,17 @@ void VulkanCore::BufferDestroy(const BufferHandle Buffer)
     BufferManager->DestroyBuffer(Buffer, CurrentFrame);
 }
 
-RenderResult VulkanCore::BufferWriteRange(const BufferRange& Range, const ByteView Data, const BufferUploadMode Mode)
+Status VulkanCore::BufferWriteRange(const BufferRange& Range, const ByteView Data, const BufferUploadMode Mode)
 {
     return BufferManager->WriteBufferRange(Range, Data, Mode);
 }
 
-RenderResult VulkanCore::BufferIsReady(BufferHandle Handle)
+Status VulkanCore::BufferIsReady(BufferHandle Handle)
 {
-    return RenderResult::InternalError; // Not implemented
+    return Fail(Error::InternalError); // Not implemented
 }
 
-ResultValue<DeviceAddress> VulkanCore::BufferGetDeviceAddress(const BufferHandle Handle)
+Result<DeviceAddress> VulkanCore::BufferGetDeviceAddress(const BufferHandle Handle)
 {
     return BufferManager->GetBufferDeviceAddress(Handle, CurrentFrame);
 }
@@ -592,7 +592,7 @@ bool VulkanCore::InitInstance()
     createInfo.ppEnabledLayerNames = instanceLayers;
     createInfo.pApplicationInfo = &appInfo;
 
-    const vk::ResultValue<vk::Instance> result = vk::createInstance(createInfo);
+    const auto result = vk::createInstance(createInfo);
     CRVM_LOG_RETURN_IF(!result.has_value(), false, VulkanLogger, kError, "Failed to create Instance.");
     Instance = result.value;
     VulkanDispatch.init(Instance);
@@ -695,7 +695,7 @@ void VulkanCore::SetBindlessLimits()
     }
 }
 
-RenderResult VulkanCore::InitDevice(const eastl::vector<vk::DeviceQueueCreateInfo>& QueueCreateInfos)
+Status VulkanCore::InitDevice(const eastl::vector<vk::DeviceQueueCreateInfo>& QueueCreateInfos)
 {
     vk::DeviceCreateInfo info;
     info.queueCreateInfoCount = static_cast<u32>(QueueCreateInfos.size());
@@ -720,10 +720,10 @@ RenderResult VulkanCore::InitDevice(const eastl::vector<vk::DeviceQueueCreateInf
 
     u32 propertyCount = 0;
     vk::Result res = PhysicalDevice.enumerateDeviceExtensionProperties(nullptr, &propertyCount, nullptr);
-    CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, RenderResult::InternalError, VulkanLogger, kError, "Failed to enumerate physical devices.");
+    CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, Fail(Error::InternalError), VulkanLogger, kError, "Failed to enumerate physical devices.");
     eastl::vector<vk::ExtensionProperties> properties(propertyCount, vk::ExtensionProperties{});
     res = PhysicalDevice.enumerateDeviceExtensionProperties(nullptr, &propertyCount, properties.data());
-    CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, RenderResult::InternalError, VulkanLogger, kError, "Failed to enumerate physical devices.");
+    CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, Fail(Error::InternalError), VulkanLogger, kError, "Failed to enumerate physical devices.");
     // TODO check results
 
     auto isSupported = [&properties](eastl::string_view extName) -> bool {
@@ -737,7 +737,7 @@ RenderResult VulkanCore::InitDevice(const eastl::vector<vk::DeviceQueueCreateInf
     for (const auto* reqExt: reqDeviceExtNames)
     {
         CRVM_LOG_RETURN_IF(!isSupported(reqExt),
-                           RenderResult::NotSupported,
+                           Fail(Error::NotSupported),
                            VulkanLogger,
                            kError,
                            "Required device extension not supported: {}",
@@ -785,24 +785,23 @@ RenderResult VulkanCore::InitDevice(const eastl::vector<vk::DeviceQueueCreateInf
             CRVM_LOG(VulkanLogger, kInfo, "Optional feature is unsupported: {}", desc.Name);
         }
     }
-    if (requiredUnsupported) return RenderResult::NotSupported;
+    if (requiredUnsupported) return Fail(Error::NotSupported);
 
     info.pNext = &enabledFeatures.get<vk::PhysicalDeviceFeatures2>();
 
-    if (vk::ResultValue result = PhysicalDevice.createDevice(info);
-        result.has_value())
+    if (const auto result = PhysicalDevice.createDevice(info); result.has_value())
     {
         Device = result.value;
     }
     else
     {
-        return RenderResult::InitializationFailed;
+        return Fail(Error::InitializationFailed);
     }
     VulkanDispatch.init(Device);
 
     QueueManager.BindQueues(Device);
 
-    return RenderResult::Success;
+    return {};
 }
 #undef ENABLE_FEATURE
 

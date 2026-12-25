@@ -107,7 +107,7 @@ void Buffer<Type>::Resize(const u64 NewSize)
         .SizeBytes = NewSize,
         .DebugName = nullptr // TODO: Theres a better way to handle resizing which preserves this
     });
-    CRVM_ASSERT(result.has_value());
+    CRVM_ASSERT(result);
     Handle = result.value();
     SizeBytes = NewSize;
 }
@@ -122,16 +122,16 @@ template<BufferType Type>
 void Buffer<Type>::Write(const ByteView Data, const BufferUploadMode Mode) requires WriteAllowed
 {
     CRVM_ASSERT(Core);
-    const auto res = Core->BufferWriteRange({.Handle = Handle, .Offset = 0, .Size = eastl::min(SizeBytes, Data.size())}, Data, Mode);
-    CRVM_ASSERT(res == RenderResult::Success);
+    const auto status = Core->BufferWriteRange({.Handle = Handle, .Offset = 0, .Size = eastl::min(SizeBytes, Data.size())}, Data, Mode);
+    CRVM_ASSERT(status);
 }
 
 template<BufferType Type>
 void Buffer<Type>::WriteRange(const ByteView Data, const BufferUploadMode Mode, const u64 Size, const u64 Offset) requires WriteAllowed
 {
     CRVM_ASSERT(Core);
-    const auto res = Core->BufferWriteRange({.Handle = Handle, .Offset = Offset, .Size = Size}, Data, Mode);
-    CRVM_ASSERT(res == RenderResult::Success);
+    const auto status = Core->BufferWriteRange({.Handle = Handle, .Offset = Offset, .Size = Size}, Data, Mode);
+    CRVM_ASSERT(status);
 }
 
 template<BufferType Type>
@@ -151,7 +151,7 @@ template<BufferType Type>
 Shader::GPUPtr<void> Buffer<Type>::Ptr(const u64 Offset)
 {
     auto res = Core->BufferGetDeviceAddress(Handle);
-    if (!res.has_value()) return {};
+    if (!res) return {};
     return Shader::GPUPtr<void>{res.value() + Offset};
 }
 

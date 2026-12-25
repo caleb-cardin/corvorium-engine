@@ -12,7 +12,7 @@ import :VulkanSwapchain;
 import :VulkanCore;
 
 namespace Corvorium::Rendering::Vulkan {
-ResultValue<VulkanSwapchain> VulkanSwapchain::Create(const VulkanSwapchainCreateParams& Params)
+Result<VulkanSwapchain> VulkanSwapchain::Create(const VulkanSwapchainCreateParams& Params)
 {
     CRVM_ASSERT(Params.Core);
     CRVM_ASSERT(Params.Surface);
@@ -24,26 +24,26 @@ ResultValue<VulkanSwapchain> VulkanSwapchain::Create(const VulkanSwapchainCreate
     swapchain.SelectSurfaceFormats();
 
     vk::PhysicalDevice physicalDevice = Params.Core->GetPhysicalDevice();
-    vk::ResultValue result = physicalDevice.getSurfaceSupportKHR(Params.PresentQueue, swapchain.Surface);
+    const auto result = physicalDevice.getSurfaceSupportKHR(Params.PresentQueue, swapchain.Surface);
     if (!result.has_value() || !result.value)
     {
         CRVM_LOG(VulkanLogger, kError, "Swapchain present not supported for provided queue family.");
         Params.Instance.destroySurfaceKHR(swapchain.Surface);
-        return ResultError(RenderResult::InitializationFailed);
+        return Fail(Error::InitializationFailed);
     }
 
-    if (auto res = swapchain.CreateOrRecreateSwapchain(); res != RenderResult::Success)
+    if (auto status = swapchain.CreateOrRecreateSwapchain(); !status)
     {
         CRVM_LOG(VulkanLogger, kError, "Failed to create swapchain.");
         swapchain.Teardown();
-        return ResultError(res);
+        return Fail(status.error());
     }
 
     if (!swapchain.CreateSyncPrimitives())
     {
         CRVM_LOG(VulkanLogger, kError, "Failed to create swapchain sync primitives.");
         swapchain.Teardown();
-        return ResultError(RenderResult::InitializationFailed);
+        return Fail(Error::InitializationFailed);
     }
 
     return swapchain;
@@ -110,7 +110,7 @@ void VulkanSwapchain::Teardown()
     Initialized = false;
 }
 
-RenderResult VulkanSwapchain::CreateOrRecreateSwapchain()
+Status VulkanSwapchain::CreateOrRecreateSwapchain()
 {
     // TEMPORARY FIX TODO: Correctly handle swapchain resizing to avoid images destroy-during-use.
     vk::Device device = Core->GetDevice();
@@ -144,17 +144,17 @@ RenderResult VulkanSwapchain::CreateOrRecreateSwapchain()
     surfaceInfo2.surface = Surface;
     vk::SurfaceCapabilities2KHR surfaceCaps;
     res = Core->GetPhysicalDevice().getSurfaceCapabilities2KHR(&surfaceInfo2, &surfaceCaps);
-    CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, RenderResult::InternalError, VulkanLogger, kError, "Failed to get surface capabilities.");
+    CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, Fail(Error::InternalError), VulkanLogger, kError, "Failed to get surface capabilities.");
 
     vk::Extent2D extent = surfaceCaps.surfaceCapabilities.currentExtent;
     if (extent.width == 0 || extent.height == 0)
     {
-        return RenderResult::WindowMinimized;
+        return Fail(Error::WindowMinimized);
     }
 
     // Swapchain creation
     auto queueFamilyRes = Core->GetQueueFamily(QueueRoleFlagBits::Graphics | QueueRoleFlagBits::Present);
-    if (!queueFamilyRes.has_value()) return RenderResult::InitializationFailed;
+    if (!queueFamilyRes) return Fail(Error::InitializationFailed);
 
     vk::SwapchainCreateInfoKHR info;
     info.surface = Surface;
@@ -175,8 +175,8 @@ RenderResult VulkanSwapchain::CreateOrRecreateSwapchain()
     info.clipped = true;
     info.oldSwapchain = oldSwapchain;
 
-    const vk::ResultValue scResult = device.createSwapchainKHR(info);
-    CRVM_LOG_RETURN_IF(!scResult.has_value(), RenderResult::InitializationFailed, VulkanLogger, kError, "Failed to create swapchain.");
+    const auto scResult = device.createSwapchainKHR(info);
+    CRVM_LOG_RETURN_IF(!scResult.has_value(), Fail(Error::InitializationFailed), VulkanLogger, kError, "Failed to create swapchain.");
     Swapchain = scResult.value;
     CurrentExtent = extent;
 
@@ -189,10 +189,10 @@ RenderResult VulkanSwapchain::CreateOrRecreateSwapchain()
 
     u32 imageCount;
     res = device.getSwapchainImagesKHR(Swapchain, &imageCount, nullptr);
-    CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, RenderResult::InternalError, VulkanLogger, kError, "Failed to get swapchain images.");
+    CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, Fail(Error::InternalError), VulkanLogger, kError, "Failed to get swapchain images.");
     FramebufferImages.resize(imageCount);
     res = device.getSwapchainImagesKHR(Swapchain, &imageCount, FramebufferImages.data());
-    CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, RenderResult::InternalError, VulkanLogger, kError, "Failed to get swapchain images.");
+    CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, Fail(Error::InternalError), VulkanLogger, kError, "Failed to get swapchain images.");
 
     FramebufferImageViews.resize(imageCount);
     for (u32 i = 0; const auto& image: FramebufferImages)
@@ -205,7 +205,7 @@ RenderResult VulkanSwapchain::CreateOrRecreateSwapchain()
         viewInfo.subresourceRange = vk::ImageSubresourceRange{vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1};
         auto viewResult = device.createImageView(viewInfo);
         CRVM_LOG_RETURN_IF(!viewResult.has_value(),
-                           RenderResult::InitializationFailed,
+                           Fail(Error::InitializationFailed),
                            VulkanLogger,
                            kError,
                            "Failed to create swapchain image views.");
@@ -223,9 +223,9 @@ RenderResult VulkanSwapchain::CreateOrRecreateSwapchain()
 
     for (auto& pColorImage: ColorImages)
     {
-        ResultValue<VulkanImage> colorResult = VulkanImage::Create(params);
-        CRVM_LOG_RETURN_IF(!colorResult.has_value(),
-                           RenderResult::InitializationFailed,
+        Result<VulkanImage> colorResult = VulkanImage::Create(params);
+        CRVM_LOG_RETURN_IF(!colorResult,
+                           Fail(Error::InitializationFailed),
                            VulkanLogger,
                            kCritical,
                            "Failed to create depth attachment images.");
@@ -239,9 +239,9 @@ RenderResult VulkanSwapchain::CreateOrRecreateSwapchain()
 
     for (auto& pDepthImage: DepthImages)
     {
-        ResultValue<VulkanImage> depthResult = VulkanImage::Create(params);
-        CRVM_LOG_RETURN_IF(!depthResult.has_value(),
-                           RenderResult::InitializationFailed,
+        Result<VulkanImage> depthResult = VulkanImage::Create(params);
+        CRVM_LOG_RETURN_IF(!depthResult,
+                           Fail(Error::InitializationFailed),
                            VulkanLogger,
                            kCritical,
                            "Failed to create depth attachment images.");
@@ -250,7 +250,7 @@ RenderResult VulkanSwapchain::CreateOrRecreateSwapchain()
 
     bIsOutOfDate = false;
 
-    return RenderResult::Success;
+    return {};
 }
 
 void VulkanSwapchain::OnWindowResized(u32 Width, u32 Height)

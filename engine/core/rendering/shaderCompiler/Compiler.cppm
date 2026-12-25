@@ -15,7 +15,7 @@ public:
     static bool IsInitialized() { return !!g_pGlobalSession; }
     static void Shutdown();
 
-    static ResultValue<CompileContext> CreateCompileContext(const EnvironmentSettings& EnvSettings);
+    static Result<CompileContext> CreateCompileContext(const EnvironmentSettings& EnvSettings);
 
 private:
     inline static Slang::ComPtr<slang::IGlobalSession> g_pGlobalSession{nullptr};
