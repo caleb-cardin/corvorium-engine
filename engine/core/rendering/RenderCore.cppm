@@ -52,7 +52,7 @@ public:
     [[nodiscard]] virtual Result<BufferHandle> BufferCreate(const BufferCreateParams& Params) = 0;
     virtual void BufferDestroy(BufferHandle Buffer) = 0;
 
-    [[nodiscard]] virtual Status BufferWriteRange(const BufferRange& Range, ByteView Data, BufferUploadMode Mode) = 0;
+    [[nodiscard]] virtual Status BufferWriteRange(const BufferRange& Range, ConstByteView Data, BufferUploadMode Mode) = 0;
     [[nodiscard]] virtual Status BufferIsReady(BufferHandle Handle) = 0;
     [[nodiscard]] virtual Result<DeviceAddress> BufferGetDeviceAddress(BufferHandle Handle) = 0;
 protected:

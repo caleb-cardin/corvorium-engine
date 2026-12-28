@@ -3,12 +3,12 @@ module;
 
 #include "EASTL/vector.h"
 
-export module IO:Image;
-import :Utils;
+export module ImportImage;
+import ImportUtils;
 import TypeDefs;
+import Primitives;
 
-namespace Corvorium::IO {
-
+namespace Corvorium::Import {
 
 export struct ImageData {
     u32 Width{};
@@ -19,7 +19,7 @@ export struct ImageData {
 export class Image {
 public:
     static Result<ImageData> DecodeImage(ConstByteView EncodedImage);
-
+    static Status DecodeImage(ConstByteView EncodedImage, Size2Du& InOutSize, void* Dst);
 
 private:
 

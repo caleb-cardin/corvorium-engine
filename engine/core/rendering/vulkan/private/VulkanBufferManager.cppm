@@ -164,7 +164,7 @@ Result<const VulkanBuffer*> VulkanBufferManager::FindBuffer(const BufferHandle B
     return Fail(Error::ResourceNotFound);
 }
 
-Status VulkanBufferManager::WriteBufferRange(const BufferRange& Range, const ByteView Data, const BufferUploadMode Mode)
+Status VulkanBufferManager::WriteBufferRange(const BufferRange& Range, const ConstByteView Data, const BufferUploadMode Mode)
 {
     switch (Mode)
     {
@@ -210,7 +210,7 @@ void VulkanBufferManager::NotifyFrameCompleted(const u32 Frame)
     BuffersToDestroy[Frame].clear();
 }
 
-Status VulkanBufferManager::WriteBufferRangeImmediate(const BufferRange& Range, ByteView Data)
+Status VulkanBufferManager::WriteBufferRangeImmediate(const BufferRange& Range, ConstByteView Data)
 {
     CRVM_ASSERT(!Data.empty() && Data.size() <= Range.Size);
 
@@ -306,7 +306,7 @@ Status VulkanBufferManager::WriteBufferRangeImmediate(const BufferRange& Range, 
     return {};
 }
 
-Status VulkanBufferManager::WriteBufferRangeBatched(const BufferRange& Range, ByteView Data) { return Fail(Error::InternalError); }
+Status VulkanBufferManager::WriteBufferRangeBatched(const BufferRange& Range, ConstByteView Data) { return Fail(Error::InternalError); }
 
-Status VulkanBufferManager::WriteBufferRangeAsync(const BufferRange& Range, ByteView Data) { return Fail(Error::InternalError); }
+Status VulkanBufferManager::WriteBufferRangeAsync(const BufferRange& Range, ConstByteView Data) { return Fail(Error::InternalError); }
 }

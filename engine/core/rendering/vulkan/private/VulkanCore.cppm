@@ -534,7 +534,7 @@ void VulkanCore::BufferDestroy(const BufferHandle Buffer)
     BufferManager->DestroyBuffer(Buffer, CurrentFrame);
 }
 
-Status VulkanCore::BufferWriteRange(const BufferRange& Range, const ByteView Data, const BufferUploadMode Mode)
+Status VulkanCore::BufferWriteRange(const BufferRange& Range, const ConstByteView Data, const BufferUploadMode Mode)
 {
     return BufferManager->WriteBufferRange(Range, Data, Mode);
 }

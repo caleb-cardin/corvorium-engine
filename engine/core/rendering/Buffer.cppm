@@ -32,8 +32,8 @@ public:
     void Resize(u64 NewSize);
     BufferHandle GetHandle() const;
 
-    void Write(ByteView Data, BufferUploadMode Mode) requires WriteAllowed;
-    void WriteRange(ByteView Data, BufferUploadMode Mode, u64 Size, u64 Offset = 0) requires WriteAllowed;
+    void Write(ConstByteView Data, BufferUploadMode Mode) requires WriteAllowed;
+    void WriteRange(ConstByteView Data, BufferUploadMode Mode, u64 Size, u64 Offset = 0) requires WriteAllowed;
     void Read(ByteView Data) requires ReadAllowed;
     void ReadRange(BufferRange Range, ByteView Data) requires ReadAllowed;
 
@@ -119,7 +119,7 @@ BufferHandle Buffer<Type>::GetHandle() const
 }
 
 template<BufferType Type>
-void Buffer<Type>::Write(const ByteView Data, const BufferUploadMode Mode) requires WriteAllowed
+void Buffer<Type>::Write(const ConstByteView Data, const BufferUploadMode Mode) requires WriteAllowed
 {
     CRVM_ASSERT(Core);
     const auto status = Core->BufferWriteRange({.Handle = Handle, .Offset = 0, .Size = eastl::min(SizeBytes, Data.size())}, Data, Mode);
@@ -127,7 +127,7 @@ void Buffer<Type>::Write(const ByteView Data, const BufferUploadMode Mode) requi
 }
 
 template<BufferType Type>
-void Buffer<Type>::WriteRange(const ByteView Data, const BufferUploadMode Mode, const u64 Size, const u64 Offset) requires WriteAllowed
+void Buffer<Type>::WriteRange(const ConstByteView Data, const BufferUploadMode Mode, const u64 Size, const u64 Offset) requires WriteAllowed
 {
     CRVM_ASSERT(Core);
     const auto status = Core->BufferWriteRange({.Handle = Handle, .Offset = Offset, .Size = Size}, Data, Mode);

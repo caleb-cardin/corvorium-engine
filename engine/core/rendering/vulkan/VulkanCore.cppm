@@ -93,7 +93,7 @@ public:
 
     [[nodiscard]] Result<BufferHandle> BufferCreate(const BufferCreateParams& Params) override;
     void BufferDestroy(BufferHandle Buffer) override;
-    [[nodiscard]] Status BufferWriteRange(const BufferRange& Range, ByteView Data, BufferUploadMode Mode) override;
+    [[nodiscard]] Status BufferWriteRange(const BufferRange& Range, ConstByteView Data, BufferUploadMode Mode) override;
     [[nodiscard]] Status BufferIsReady(BufferHandle Handle) override;
     [[nodiscard]] Result<DeviceAddress> BufferGetDeviceAddress(BufferHandle Handle) override;
 

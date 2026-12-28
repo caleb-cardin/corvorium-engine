@@ -31,7 +31,7 @@ public:
     [[nodiscard]] Result<VulkanBuffer*> FindBuffer(BufferHandle Buffer, u32 ForFrameIndex);
     [[nodiscard]] Result<const VulkanBuffer*> FindBuffer(BufferHandle Buffer, u32 ForFrameIndex) const;
 
-    [[nodiscard]] Status WriteBufferRange(const BufferRange& Range, ByteView Data, BufferUploadMode Mode);
+    [[nodiscard]] Status WriteBufferRange(const BufferRange& Range, ConstByteView Data, BufferUploadMode Mode);
     [[nodiscard]] Result<DeviceAddress> GetBufferDeviceAddress(BufferHandle Buffer, u32 Frame);
 
     void NotifyFrameCompleted(u32 Frame);
@@ -49,9 +49,9 @@ private:
 
     eastl::array<eastl::vector<VulkanBuffer>, kMaxFramesInFlight> BuffersToDestroy{};
 
-    Status WriteBufferRangeImmediate(const BufferRange& Range, ByteView Data);
-    Status WriteBufferRangeBatched(const BufferRange& Range, ByteView Data);
-    Status WriteBufferRangeAsync(const BufferRange& Range, ByteView Data);
+    Status WriteBufferRangeImmediate(const BufferRange& Range, ConstByteView Data);
+    Status WriteBufferRangeBatched(const BufferRange& Range, ConstByteView Data);
+    Status WriteBufferRangeAsync(const BufferRange& Range, ConstByteView Data);
 
     VulkanBufferManager() = default;
 };

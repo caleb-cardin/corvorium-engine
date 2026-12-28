@@ -1,18 +1,24 @@
 // Copyright © 2026 Caleb Cardin. All rights reserved.
 module;
 #include "common/Assert.hpp"
-#include "EASTL/array.h"
 
 #include "shaders/TestCubeDrawParams.h"
 
+#include "glm/vec3.hpp"
+#include "glm/vec4.hpp"
 #include "glm/gtc/matrix_transform.hpp"
+
+#include "EASTL/array.h"
 #include "EASTL/unique_ptr.h"
 #include "EASTL/vector.h"
+#include "EASTL/span.h"
 
 export module Editor;
 import CorvoriumEngine;
 import UI;
 import Primitives;
+import ImportGLTF;
+import ImportImage;
 
 namespace Corvorium::Editor {
 export class EditorClient final : public Client {
@@ -67,11 +73,8 @@ EditorClient::EditorClient(Engine& Engine)
     auto resolveRes = ClientEngine.VFS().ResolveVirtualPath("models://TestCube.glb");
     CRVM_ASSERT(resolveRes);
 
-    eastl::vector<IO::Vertex> vertices{};
-    eastl::vector<u32> indices{};
-    IO::ImageData img{};
-    bool success = IO::GLTF::LoadSingleMesh(resolveRes.value(), vertices, indices, img);
-    CRVM_ASSERT(success);
+    auto assetRes = Import::GLTFImporter::Import(resolveRes.value());
+    CRVM_ASSERT(assetRes);
 
     Rendering::ArrayCreateParams arrayCreate{};
     arrayCreate.Count = Rendering::kMaxFramesInFlight;
@@ -82,8 +85,15 @@ EditorClient::EditorClient(Engine& Engine)
     arrayCreate.Usage = Rendering::BufferUsage::ShaderResource;
     TestData.DrawParams = ClientEngine.Render().CreateArray<Shader::TestCubeDrawParams, Rendering::BufferType::GPU>(arrayCreate);
 
-    // FIXME - Loading as IO::Vertex and reinterpreting to Shader::ModelVertex is weak. A shared loaded vertex definition -> shader-specific is
-    //   the better call here.
+    const Import::ImportedAsset& asset = assetRes.value();
+    const Asset::Mesh<Import::MaterialIndex>& mesh = asset.Meshes[0];
+
+    eastl::vector<Shader::ModelVertex> vertices{};
+    vertices.resize(mesh.Vertices.size());
+    eastl::transform(mesh.Vertices.cbegin(), mesh.Vertices.cend(), vertices.begin(), [](const Asset::Vertex& vertex) {
+        return Shader::ModelVertex{.Position = vertex.Position, .UV = vertex.Uv0};
+    });
+
     arrayCreate.Count = vertices.size();
     arrayCreate.Usage = Rendering::BufferUsage::ShaderResource;
     TestData.Vertices = ClientEngine.Render().CreateArray<Shader::ModelVertex, Rendering::BufferType::GPU>(arrayCreate);
@@ -91,12 +101,13 @@ EditorClient::EditorClient(Engine& Engine)
                             0,
                             Rendering::BufferUploadMode::Immediate);
 
-    arrayCreate.Count = indices.size();
+    arrayCreate.Count = mesh.Indices.size();
     arrayCreate.Usage = Rendering::BufferUsage::Index;
     TestData.Indices = ClientEngine.Render().CreateArray<u32, Rendering::BufferType::GPU>(arrayCreate);
-    TestData.Indices.Write(indices, 0, Rendering::BufferUploadMode::Immediate);
+    TestData.Indices.Write(mesh.Indices, 0, Rendering::BufferUploadMode::Immediate);
 
-    auto imgRes = renderCore->ImageCreate(Size2Du{img.Width, img.Height},
+    const Asset::Texture& texture = asset.Textures[0];
+    auto imgRes = renderCore->ImageCreate(Size2Du{texture.Size.X, texture.Size.Y},
                                           Rendering::Format::RGBA8_Srgb,
                                           Rendering::ImageUsageFlagBits::ShaderResource | Rendering::ImageUsageFlagBits::Upload);
     CRVM_ASSERT(imgRes);
@@ -104,10 +115,10 @@ EditorClient::EditorClient(Engine& Engine)
 
     Rendering::ImageUpload upload{};
     upload.Image = TestData.Texture;
-    upload.Region = Rect2D{{0, 0}, {img.Width, img.Height}};
-    upload.Data = img.Data;
+    upload.Region = Rect2D{{0, 0}, {texture.Size.X, texture.Size.Y}};
+    upload.Data = eastl::span{reinterpret_cast<const u8*>(texture.Buffer.data()), texture.Buffer.size() * sizeof(Asset::RGBA8)};
     upload.DataFormat = Rendering::Format::RGBA8_Srgb;
-    upload.ImageRowLength = img.Width;
+    upload.ImageRowLength = texture.Size.X;
 
     eastl::vector<Rendering::Status> result{1};
     Rendering::Status imgUploadRes = renderCore->ImageUploadBatchSync({&upload, 1}, result);

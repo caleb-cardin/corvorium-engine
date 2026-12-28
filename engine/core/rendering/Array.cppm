@@ -27,7 +27,7 @@ public:
     void Resize(u64 NewSize);
     BufferHandle GetHandle() const;
 
-    void Write(eastl::span<T> Src, u64 First, BufferUploadMode Mode);
+    void Write(eastl::span<const T> Src, u64 First, BufferUploadMode Mode);
 
     u64 GetSize() const { return Count; }
 
@@ -93,11 +93,11 @@ BufferHandle Array<T, Type>::GetHandle() const
 }
 
 template<typename T, BufferType Type>
-void Array<T, Type>::Write(const eastl::span<T> Src, const u64 First, const BufferUploadMode Mode)
+void Array<T, Type>::Write(const eastl::span<const T> Src, const u64 First, const BufferUploadMode Mode)
 {
     const u64 sizeBytes = Src.size_bytes();
     const u64 offset = sizeof(T) * First;
-    InnerBuffer.WriteRange(ByteView{reinterpret_cast<u8*>(Src.data()), sizeBytes}, Mode, sizeBytes, offset);
+    InnerBuffer.WriteRange(ConstByteView{reinterpret_cast<const u8*>(Src.data()), sizeBytes}, Mode, sizeBytes, offset);
 }
 
 template<typename T, BufferType Type>

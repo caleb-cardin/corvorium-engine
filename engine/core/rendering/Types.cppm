@@ -184,7 +184,7 @@ export struct CRVM_API BufferRange {
 export struct CRVM_API ImageUpload {
     ImageHandle Image{};
     Rect2D Region{};
-    ByteView Data{};
+    ConstByteView Data{};
     Format DataFormat{};
     u32 ImageRowLength{};
     bool DiscardContents{true};
