@@ -35,6 +35,9 @@ concept Boolean = std::is_convertible_v<T, bool>;
 using SourceLocation = std::source_location;
 }
 
+using Byte = std::byte;
+
+// TODO : move these to Byte
 using ByteView = eastl::span<u8>;
 using ConstByteView = eastl::span<const u8>;
 

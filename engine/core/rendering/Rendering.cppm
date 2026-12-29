@@ -2,9 +2,10 @@
 module;
 
 export module Rendering;
+export import :Types;
 export import :Renderer;
 export import :RenderCore;
 export import :CommandBuffer;
 export import :Buffer;
 export import :Array;
-export import :Types;
+export import :TransientFrameArray;

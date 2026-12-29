@@ -32,7 +32,7 @@ public:
     void SetRenderState(const RenderState& NewState) const;
 
     void BindShaderProgram(ShaderProgramHandle Program);
-    void BindIndexBuffer(BufferHandle IndexBuffer, IndexBufferType Type = IndexBufferType::u32) const;
+    void BindIndexBuffer(BufferHandle IndexBuffer, IndexBufferType Type = IndexBufferType::U32, u64 Offset = 0) const;
 
     void PushData(Shader::GPUPtr<Shader::FrameData> Frame, Shader::GPUPtr<void> Draw) const;
     void PushDrawData(Shader::GPUPtr<void> Ptr) const;

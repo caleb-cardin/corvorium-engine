@@ -27,9 +27,10 @@ struct GPUPtr {
 
     constexpr operator bool() const { return Address != 0; }
 
-    GPUPtr<void> VoidCast() const {return GPUPtr<void>(Address);}
+    [[nodiscard]] GPUPtr<void> VoidCast() const {return GPUPtr<void>(Address);}
+
     template<typename U>
-    GPUPtr<U> TypeCast() const {return GPUPtr<U>(Address);}
+    [[nodiscard]] GPUPtr<U> TypeCast() const {return GPUPtr<U>(Address);}
 private:
     u64 Address{0};
 };
@@ -38,13 +39,13 @@ template<typename T> requires eastl::is_trivially_copyable_v<T> || eastl::is_sam
 struct GPUSpan {
     GPUSpan() = default;
 
-    explicit GPUSpan(GPUPtr<T> Ptr, u64 Count)
+    explicit GPUSpan(GPUPtr<T> Ptr, const u64 Count)
         : Ptr{Ptr}
         , Count{Count} {}
 
 private:
-    GPUPtr<T> Ptr;
-    u64 Count;
+    GPUPtr<T> Ptr{0};
+    u64 Count{0};
 };
 
 SHADER_NAMESPACE_CLOSE

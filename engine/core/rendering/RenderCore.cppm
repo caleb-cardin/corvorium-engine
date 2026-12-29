@@ -44,15 +44,17 @@ public:
     [[nodiscard]] virtual Result<ImageHandle> ImageCreate(Size2Du Size, Format Format, ImageUsageFlags Usage) = 0;
     [[nodiscard]] virtual Result<ImageHandle> ImageCreate(Size3Du Size, Format Format, ImageUsageFlags Usage) = 0;
     virtual void ImageDestroy(ImageHandle Image) = 0;
+    virtual void ImageUploadBatch(eastl::span<const ImageUploadDesc> Uploads, eastl::vector<Status>& Results) = 0;
 
-    [[nodiscard]] virtual Status ImageUploadBatchSync(eastl::span<ImageUpload> Uploads, eastl::vector<Status>& Results) = 0;
     [[nodiscard]] virtual Result<Shader::TextureAccessor> CreateAccessorData(ImageHandle Image, SamplerPreset Sampler) = 0;
 
     // Buffers
     [[nodiscard]] virtual Result<BufferHandle> BufferCreate(const BufferCreateParams& Params) = 0;
+    [[nodiscard]] virtual Status BufferResize(BufferHandle Buffer, u64 NewSize, bool CopyContents = true) = 0;
     virtual void BufferDestroy(BufferHandle Buffer) = 0;
 
-    [[nodiscard]] virtual Status BufferWriteRange(const BufferRange& Range, ConstByteView Data, BufferUploadMode Mode) = 0;
+    [[nodiscard]] virtual Status BufferWrite(const BufferHandle& Buffer, ConstByteView Data, u64 Offset) = 0;
+    [[nodiscard]] virtual Status BufferUpload(const BufferUploadDesc& Upload) = 0;
     [[nodiscard]] virtual Status BufferIsReady(BufferHandle Handle) = 0;
     [[nodiscard]] virtual Result<DeviceAddress> BufferGetDeviceAddress(BufferHandle Handle) = 0;
 protected:

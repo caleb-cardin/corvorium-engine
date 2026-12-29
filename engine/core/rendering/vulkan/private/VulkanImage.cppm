@@ -10,7 +10,7 @@ import :VulkanImage;
 import :VulkanCore;
 
 namespace Corvorium::Rendering::Vulkan {
-VmaAllocationCreateFlags GetOptimalCreateFlags(vk::ImageUsageFlags Usage)
+static VmaAllocationCreateFlags GetOptimalCreateFlags(const vk::ImageUsageFlags Usage)
 {
     VmaAllocationCreateFlags outFlags{0};
     if (Usage & vk::ImageUsageFlagBits::eColorAttachment || Usage & vk::ImageUsageFlagBits::eDepthStencilAttachment)
@@ -20,7 +20,7 @@ VmaAllocationCreateFlags GetOptimalCreateFlags(vk::ImageUsageFlags Usage)
     return outFlags;
 }
 
-VmaMemoryUsage GetOptimalUsage(const vk::ImageUsageFlags Usage)
+static VmaMemoryUsage GetOptimalUsage(const vk::ImageUsageFlags Usage)
 {
     VmaMemoryUsage outUsage{VMA_MEMORY_USAGE_AUTO};
     if (Usage & vk::ImageUsageFlagBits::eColorAttachment || Usage & vk::ImageUsageFlagBits::eDepthStencilAttachment)
@@ -30,12 +30,18 @@ VmaMemoryUsage GetOptimalUsage(const vk::ImageUsageFlags Usage)
     return outUsage;
 }
 
+static vk::ImageLayout LayoutFor(const vk::ImageUsageFlags Usage)
+{
+    if (Usage & vk::ImageUsageFlagBits::eStorage) return vk::ImageLayout::eGeneral;
+    if (Usage & vk::ImageUsageFlagBits::eSampled) return vk::ImageLayout::eShaderReadOnlyOptimal;
+    return vk::ImageLayout::eUndefined;
+}
+
 Result<VulkanImage> VulkanImage::Create(const ImageCreateParams& Params)
 {
     CRVM_ASSERT(Params.Core);
 
     vk::ImageCreateInfo imageInfo;
-    // TODO : Image creation params
     imageInfo.imageType = Params.Extent.depth == 1 ? vk::ImageType::e2D : vk::ImageType::e3D;
     imageInfo.format = Params.Format;
     imageInfo.extent = Params.Extent;
@@ -99,7 +105,6 @@ Result<VulkanImage> VulkanImage::Create(const ImageCreateParams& Params)
     viewInfo.subresourceRange.baseArrayLayer = 0u;
     viewInfo.subresourceRange.layerCount = 1u;
 
-
     vk::ImageView view; {
         const auto result = device.createImageView(viewInfo);
         if (!result.has_value())
@@ -119,6 +124,8 @@ Result<VulkanImage> VulkanImage::Create(const ImageCreateParams& Params)
     newImage.AllocationOffset = info.offset;
     newImage.Extent = Params.Extent;
     newImage.Format = Params.Format;
+    newImage.DefaultLayout = LayoutFor(Params.Usage);
+    newImage.Aspect = viewInfo.subresourceRange.aspectMask;
     return newImage;
 }
 

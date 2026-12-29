@@ -28,7 +28,7 @@ enum class BindlessAccess : u8 {
 };
 
 class VulkanBindlessManager {
-    inline static constexpr u32 kInvalidIndex = ~0ul;
+    static constexpr u32 kInvalidIndex = ~0ul;
 public:
     static Result<VulkanBindlessManager> Create(VulkanCore* Core);
 
@@ -47,6 +47,8 @@ public:
     void DestroyImage(ImageHandle Image, u32 CurrentFrame);
 
     [[nodiscard]] VulkanImage* GetImage(ImageHandle Image);
+    [[nodiscard]] const VulkanImage* GetImage(ImageHandle Image) const;
+    [[nodiscard]] bool Contains(ImageHandle Image) const;
     [[nodiscard]] u32 GetBindlessImageIndex(ImageHandle Image, BindlessAccess Access);
     [[nodiscard]] u32 GetBindlessSamplerIndex(SamplerPreset Sampler);
 
@@ -79,7 +81,7 @@ private:
         u32 Head{0};
     };
 
-    struct PendingWrite {
+    struct PendingDescriptorWrite {
         Shader::BindlessResourceType Type;
         u32 Slot;
         vk::Sampler Sampler{nullptr};
@@ -92,15 +94,15 @@ private:
     };
 
     struct ImageEntry {
-        VulkanImage Image;
-        Shader::BindlessResourceType SampledType;
-        BindlessSlot Sampled;
-        BindlessSlot Storage;
+        VulkanImage Image{};
+        Shader::BindlessResourceType SampledType{};
+        BindlessSlot Sampled{};
+        BindlessSlot Storage{};
     };
 
     struct SamplerEntry {
-        vk::Sampler Sampler;
-        BindlessSlot Slot;
+        vk::Sampler Sampler{};
+        BindlessSlot Slot{};
     };
 
     Auto<VulkanCore*> Core;
@@ -113,7 +115,7 @@ private:
 
     eastl::vector<vk::DescriptorImageInfo> PendingImageInfos;
     eastl::vector<vk::WriteDescriptorSet> PendingWrites;
-    eastl::vector<PendingWrite> PendingDescriptorWrites;
+    eastl::vector<PendingDescriptorWrite> PendingDescriptorWrites;
 
     eastl::fixed_vector<SlotAllocator, Shader::kBindlessArraySize, false> BindlessSlotAlloc;
 

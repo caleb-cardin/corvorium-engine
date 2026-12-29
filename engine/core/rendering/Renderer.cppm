@@ -10,8 +10,9 @@ module;
 export module Rendering:Renderer;
 import :Types;
 import :RenderCore;
-export import :Array;
 export import :Buffer;
+export import :Array;
+export import :TransientFrameArray;
 export import :RenderTarget;
 import Event;
 
@@ -25,47 +26,59 @@ public:
 
     [[nodiscard]] IRenderCore* GetCore() const {return RenderCore.get();}
 
-    template<BufferType Type>
-    Buffer<Type> CreateBuffer(const BufferCreateParams& Params);
+    template<BufferType Buffer_t>
+    Buffer_t CreateBuffer(const BufferDesc& Desc)
+    {
+        CRVM_ASSERT(RenderCore);
+        auto result = RenderCore->BufferCreate(BufferCreateParams{
+            Desc.Usage,
+            Buffer_t::kMemory,
+            Desc.SizeBytes,
+            Desc.DebugName
+        });
+        CRVM_ASSERT(result);
+        Buffer_t buffer{};
+        buffer.Core = RenderCore.get();
+        buffer.Handle = result.value();
+        buffer.Usage = Desc.Usage;
+        buffer.SizeBytes = Desc.SizeBytes;
+        return buffer;
+    }
 
-    template<typename T, BufferType Type>
-    Array<T, Type> CreateArray(const ArrayCreateParams& Params);
+    template<ArrayType Array_t>
+    Array_t CreateArray(const ArrayDesc& Desc)
+    {
+        CRVM_ASSERT(RenderCore);
+        Array_t array{};
+        array.Buffer = CreateBuffer<typename Array_t::BufferT>(BufferDesc{
+            .Usage = Desc.Usage,
+            .SizeBytes = sizeof(typename Array_t::ElementT) * Desc.Count,
+            .DebugName = Desc.DebugName
+        });
+        array.Count = Desc.Count;
+        return array;
+    }
 
-    RenderTarget CreateRenderTarget(Size2Du Size = {0, 0}) const;
+    template<typename T>
+    TransientFrameArray<T> CreateTransientFrameArray(const ArrayDesc& Desc)
+    {
+        CRVM_ASSERT(RenderCore);
+        TransientFrameArray<T> frameArray{};
+        frameArray.Array = CreateArray<MappedArray<T>>(ArrayDesc{
+            Desc.Usage,
+            Desc.Count * kMaxFramesInFlight,
+            Desc.DebugName
+        });
+        frameArray.SectionSize = Desc.Count;
+        return frameArray;
+    }
+
+    [[nodiscard]] RenderTarget CreateRenderTarget(Size2Du Size = {0, 0}) const;
 
 private:
     Auto<Event::GlobalEventBus*> EventHandler{nullptr};
     eastl::unique_ptr<IRenderCore> RenderCore{nullptr};
 };
 
-template<BufferType Type>
-Buffer<Type> Renderer::CreateBuffer(const BufferCreateParams& Params)
-{
-    CRVM_ASSERT(RenderCore);
-    CRVM_ASSERT(Params.Access == Type); // TODO: theres a better way to handle this
-    auto result = RenderCore->BufferCreate(Params);
-    CRVM_ASSERT(result);
-    Buffer<Type> buffer{};
-    buffer.Core = RenderCore.get();
-    buffer.Handle = result.value();
-    buffer.Usage = Params.Usage;
-    buffer.SizeBytes = Params.SizeBytes;
-    return buffer;
-}
-
-template<typename T, BufferType Type>
-Array<T, Type> Renderer::CreateArray(const ArrayCreateParams& Params)
-{
-    CRVM_ASSERT(RenderCore);
-    Array<T, Type> array{};
-    array.InnerBuffer = CreateBuffer<Type>(BufferCreateParams{
-        .Usage = Params.Usage,
-        .Access = Type,
-        .SizeBytes = sizeof(T) * Params.Count,
-        .DebugName = Params.DebugName
-    });
-    array.Count = Params.Count;
-    return array;
-}
 
 }

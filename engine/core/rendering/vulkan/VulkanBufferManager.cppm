@@ -26,32 +26,28 @@ public:
     VulkanBufferManager& operator=(VulkanBufferManager&&) noexcept = default;
 
     [[nodiscard]] Result<BufferHandle> CreateBuffer(const BufferCreateParams& Params);
+    [[nodiscard]] Status ResizeBuffer(BufferHandle Buffer, u64 NewSize, bool CopyContents);
     void DestroyBuffer(BufferHandle Buffer, u32 CurrentFrame);
 
-    [[nodiscard]] Result<VulkanBuffer*> FindBuffer(BufferHandle Buffer, u32 ForFrameIndex);
-    [[nodiscard]] Result<const VulkanBuffer*> FindBuffer(BufferHandle Buffer, u32 ForFrameIndex) const;
+    [[nodiscard]] VulkanBuffer* GetBuffer(BufferHandle Buffer);
+    [[nodiscard]] const VulkanBuffer* GetBuffer(BufferHandle Buffer) const;
 
-    [[nodiscard]] Status WriteBufferRange(const BufferRange& Range, ConstByteView Data, BufferUploadMode Mode);
-    [[nodiscard]] Result<DeviceAddress> GetBufferDeviceAddress(BufferHandle Buffer, u32 Frame);
+    [[nodiscard]] bool Contains(BufferHandle Buffer) const;
+
+    [[nodiscard]] Status BufferWrite(BufferHandle Buffer, ConstByteView Data, u64 Offset);
+    [[nodiscard]] Result<DeviceAddress> GetBufferDeviceAddress(BufferHandle Buffer);
 
     void NotifyFrameCompleted(u32 Frame);
+    void ClearPending(u32 Frame);
 private:
-    struct DynamicBufferEntry {
-        eastl::array<VulkanBuffer, kMaxFramesInFlight> Buffers{};
-    };
 
     Auto<VulkanCore*> Core{nullptr};
     vk::CommandPool TransferCmdPool{nullptr};
 
-    eastl::hash_map<BufferHandle, VulkanBuffer, HandleHash> GPUBuffers{};
-    eastl::hash_map<BufferHandle, VulkanBuffer, HandleHash> HostVisBuffers{};
-    eastl::hash_map<BufferHandle, DynamicBufferEntry, HandleHash> DynamicBuffers{};
+    eastl::hash_map<BufferHandle, VulkanBuffer, HandleHash> Buffers{};
 
     eastl::array<eastl::vector<VulkanBuffer>, kMaxFramesInFlight> BuffersToDestroy{};
-
-    Status WriteBufferRangeImmediate(const BufferRange& Range, ConstByteView Data);
-    Status WriteBufferRangeBatched(const BufferRange& Range, ConstByteView Data);
-    Status WriteBufferRangeAsync(const BufferRange& Range, ConstByteView Data);
+    eastl::vector<VulkanBuffer> PendingResizeDeletions{};
 
     VulkanBufferManager() = default;
 };

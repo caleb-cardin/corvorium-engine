@@ -18,11 +18,13 @@ target_sources(CorvoriumEngine
         Array.cppm
         Buffer.cppm
         CommandBuffer.cppm
+        TransientFrameArray.cppm
         RenderTarget.cppm
         PRIVATE FILE_SET rendering_impl TYPE CXX_MODULES FILES
         private/Renderer.cppm
         private/CommandBuffer.cppm
         private/RenderTarget.cppm
+        private/Buffer.cppm
 )
 
 target_include_directories(CorvoriumEngine PUBLIC "${CORVORIUM_RESOURCES_DIR}/shaders/include")

@@ -32,9 +32,9 @@ static Log::Logger RenderBackendLogger{"RenderBackend"};
 struct RenderBackendData {
     ImGuiContext* Context{nullptr};
     Windowing::WindowId WindowId{static_cast<u8>(~0)};
-    Rendering::DynamicArray<Shader::UIShaderDrawParams> DrawParams{};
-    Rendering::DynamicArray<Shader::UIVertex> VertexArray{};
-    Rendering::DynamicArray<ImDrawIdx> IndexArray{};
+    Rendering::TransientFrameArray<Shader::UIShaderDrawParams> DrawParams{};
+    Rendering::TransientFrameArray<Shader::UIVertex> VertexArray{};
+    Rendering::TransientFrameArray<ImDrawIdx> IndexArray{};
 };
 
 class RenderBackend {
@@ -87,12 +87,12 @@ bool RenderBackend::InitializeWindow(const Windowing::WindowId Window, ImGuiCont
     bd.Context = Context;
     bd.WindowId = Window;
 
-    Rendering::ArrayCreateParams params{};
+    Rendering::ArrayDesc params{};
     params.Usage = Rendering::BufferUsage::ShaderResource;
     params.Count = kDefaultParamCount * 2;
     params.DebugName = nullptr;
 
-    bd.DrawParams = pRenderer->CreateArray<Shader::UIShaderDrawParams, Rendering::BufferType::Dynamic>(params);
+    bd.DrawParams = pRenderer->CreateTransientFrameArray<Shader::UIShaderDrawParams>(params);
 
     it->second = eastl::make_unique<RenderBackendData>(eastl::move(bd));
 
@@ -136,10 +136,10 @@ void RenderBackend::Render(const Windowing::WindowId Window)
     // Index/Vertex Buffer setup
     if (bd->VertexArray.GetSize() == 0)
     {
-        Rendering::ArrayCreateParams params{};
-        params.Usage = Rendering::BufferUsage::ShaderResource;
-        params.Count = drawData->TotalVtxCount;
-        bd->VertexArray = pRenderer->CreateArray<Shader::UIVertex, Rendering::BufferType::Dynamic>(params);
+        Rendering::ArrayDesc desc{};
+        desc.Usage = Rendering::BufferUsage::ShaderResource;
+        desc.Count = drawData->TotalVtxCount;
+        bd->VertexArray = pRenderer->CreateTransientFrameArray<Shader::UIVertex>(desc);
     }
     else if (bd->VertexArray.GetSize() < static_cast<u64>(drawData->TotalVtxCount))
     {
@@ -148,10 +148,10 @@ void RenderBackend::Render(const Windowing::WindowId Window)
 
     if (bd->IndexArray.GetSize() == 0)
     {
-        Rendering::ArrayCreateParams params{};
-        params.Usage = Rendering::BufferUsage::Index;
-        params.Count = drawData->TotalIdxCount;
-        bd->IndexArray = pRenderer->CreateArray<ImDrawIdx, Rendering::BufferType::Dynamic>(params);
+        Rendering::ArrayDesc desc{};
+        desc.Usage = Rendering::BufferUsage::Index;
+        desc.Count = drawData->TotalIdxCount;
+        bd->IndexArray = pRenderer->CreateTransientFrameArray<ImDrawIdx>(desc);
     }
     else if (bd->IndexArray.GetSize() < static_cast<u64>(drawData->TotalIdxCount))
     {
@@ -164,13 +164,9 @@ void RenderBackend::Render(const Windowing::WindowId Window)
     for (const ImDrawList* list: drawData->CmdLists)
     {
         auto* pVertex = reinterpret_cast<Shader::UIVertex*>(list->VtxBuffer.Data);
-        bd->VertexArray.Write(eastl::span{pVertex, static_cast<u32>(list->VtxBuffer.Size)},
-                              vertexWriteAt,
-                              Rendering::BufferUploadMode::Immediate);
+        bd->VertexArray.Write(eastl::span{pVertex, static_cast<u32>(list->VtxBuffer.Size)}, vertexWriteAt);
 
-        bd->IndexArray.Write(eastl::span{list->IdxBuffer.Data, static_cast<u32>(list->IdxBuffer.Size)},
-                             indexWriteAt,
-                             Rendering::BufferUploadMode::Immediate);
+        bd->IndexArray.Write(eastl::span{list->IdxBuffer.Data, static_cast<u32>(list->IdxBuffer.Size)}, indexWriteAt);
 
         vertexWriteAt += list->VtxBuffer.Size;
         indexWriteAt += list->IdxBuffer.Size;
@@ -204,7 +200,7 @@ void RenderBackend::Render(const Windowing::WindowId Window)
     };
     cmdBuffer.SetRenderState(kUIRenderState);
     cmdBuffer.BindShaderProgram(UIProgram);
-    cmdBuffer.BindIndexBuffer(bd->IndexArray.GetHandle(), Rendering::IndexBufferType::u16);
+    cmdBuffer.BindIndexBuffer(bd->IndexArray.GetHandle(), Rendering::IndexBufferType::U16, bd->IndexArray.GetFrameOffset());
 
     // Update transform
     const Size2Df scale{2.f / drawData->DisplaySize.x, 2.f / drawData->DisplaySize.y};
@@ -254,7 +250,7 @@ void RenderBackend::Render(const Windowing::WindowId Window)
     cmdBuffer.EndRendering();
     success = cmdBuffer.End();
     CRVM_ASSERT(success);
-    bd->DrawParams.Write(drawParamArray, 0, Rendering::BufferUploadMode::Immediate);
+    bd->DrawParams.Write(drawParamArray);
 }
 
 void RenderBackend::UpdateTextures(const ImDrawData* DrawData) const
@@ -262,7 +258,7 @@ void RenderBackend::UpdateTextures(const ImDrawData* DrawData) const
     if (DrawData->Textures == nullptr) return;
 
     Rendering::IRenderCore* renderCore = pRenderer->GetCore();
-    eastl::vector<Rendering::ImageUpload> uploads{};
+    eastl::vector<Rendering::ImageUploadDesc> uploads{};
     eastl::vector<ImTextureData*> checkDatas{};
     checkDatas.reserve(DrawData->Textures->Size);
     uploads.reserve(DrawData->Textures->Size);
@@ -289,9 +285,9 @@ void RenderBackend::UpdateTextures(const ImDrawData* DrawData) const
 
             const Rendering::ImageHandle image = Util::IDToImage(texData->GetTexID());
 
-            Rendering::ImageUpload& upload = uploads.emplace_back();
+            Rendering::ImageUploadDesc& upload = uploads.emplace_back();
             upload.Image = image;
-            upload.Region = {.Offset{.X = x, .Y = y}, .Size{.X = w, .Y = h}};
+            upload.Region = Rect2D{Offset2D{.X = x, .Y = y}, Size2Du{.X = w, .Y = h}};
             upload.Data = {texData->Pixels + y * texData->Width * texData->BytesPerPixel, h * texData->Width * texData->BytesPerPixel};
             upload.DataFormat = Rendering::Format::RGBA8_Unorm;
             upload.ImageRowLength = texData->Width;
@@ -309,14 +305,14 @@ void RenderBackend::UpdateTextures(const ImDrawData* DrawData) const
         }
     }
 
-    eastl::vector<Rendering::Status> results{};
-    const auto stats = renderCore->ImageUploadBatchSync(uploads, results);
-    CRVM_ASSERT(stats);
+    eastl::vector<Rendering::Status> results{uploads.size()};
+    renderCore->ImageUploadBatch(uploads, results);
 
     CRVM_ASSERT(results.size() == checkDatas.size());
     for (u32 i = 0; auto* texData : checkDatas)
     {
         if (results[i++]) texData->SetStatus(ImTextureStatus_OK);
+        else CRVM_LOG(RenderBackendLogger, kError, "Failed to upload ImGui texture");
     }
 }
 }

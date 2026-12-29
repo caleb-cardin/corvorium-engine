@@ -168,17 +168,16 @@ public:
         CmdBuf.setScissorWithCount(1, &scissor);
     }
 
-    void BindIndexBuffer(const BufferHandle IndexBuffer, const IndexBufferType Type) const
+    void BindIndexBuffer(const BufferHandle IndexBuffer, const IndexBufferType Type, const u64 Offset) const
     {
         auto* bufferMngr = Core->GetBufferManager();
-        const auto res = bufferMngr->FindBuffer(IndexBuffer, Core->GetCurrentFrame());
-        CRVM_LOG_RETURN_IF(!res, /*void*/;, VulkanLogger, kError, "Failed to bind index buffer: resource not found");
+        auto* buffer = bufferMngr->GetBuffer(IndexBuffer);
+        CRVM_LOG_RETURN_IF(!buffer, /*void*/;, VulkanLogger, kError, "Failed to bind index buffer: resource not found");
 
-        const vk::Buffer buffer = res.value()->GetBuffer();
-        CmdBuf.bindIndexBuffer(buffer, 0, Util::ToVulkanType(Type));
+        CmdBuf.bindIndexBuffer(buffer->GetBuffer(), Offset, Util::ToVulkanType(Type));
     }
 
-    void PushData(Shader::GPUPtr<Shader::FrameData> Frame, Shader::GPUPtr<void> Draw) const
+    void PushData(const Shader::GPUPtr<Shader::FrameData> Frame, const Shader::GPUPtr<void> Draw) const
     {
         Shader::PushData pc{};
         pc.pFrame = Frame;

@@ -9,104 +9,88 @@ import :Types;
 import :Buffer;
 
 namespace Corvorium::Rendering {
-export template<typename T, BufferType Type>
-class CRVM_API Array {
-    friend class Renderer;
-
+export template<typename T, BufferType Buffer_t>
+class CRVM_API ArrayBase {
 public:
-    Array() = default;
-    ~Array();
+    using ElementT = T;
+    using BufferT = Buffer_t;
 
-    Array(const Array&) = delete;
-    Array& operator=(const Array&) = delete;
+    ArrayBase() = default;
+    ~ArrayBase()
+    {
+        Reset();
+    }
 
-    Array(Array&& Other) noexcept;
-    Array& operator=(Array&& Other) noexcept;
+    ArrayBase(const ArrayBase&) = delete;
+    ArrayBase& operator=(const ArrayBase&) = delete;
 
-    void Reset();
-    void Resize(u64 NewSize);
-    BufferHandle GetHandle() const;
+    ArrayBase(ArrayBase&& Other) noexcept
+        : Buffer{eastl::move(Other.Buffer)}
+        , Count{eastl::exchange(Other.Count, 0)}
+    {}
+    ArrayBase& operator=(ArrayBase&& Other) noexcept
+    {
+        if (this == &Other) return *this;
 
-    void Write(eastl::span<const T> Src, u64 First, BufferUploadMode Mode);
+        Buffer = eastl::move(Other.Buffer);
+        Count = eastl::exchange(Other.Count, 0);
+        return *this;
+    }
 
-    u64 GetSize() const { return Count; }
+    void Reset()
+    {
+        Buffer.Reset();
+        Count = 0;
+    }
 
-    Shader::GPUPtr<T> Ptr(u64 Index = 0);
-    Shader::GPUSpan<T> Slice(u64 First, u64 Count);
+    void Resize(const u64 NewSize)
+    {
+        Buffer.Resize(NewSize * sizeof(T));
+        Count = NewSize;
+    }
+
+    [[nodiscard]] BufferHandle GetHandle() const {return Buffer.GetHandle(); }
+
+    void Upload(const eastl::span<const T> Src) requires BufferUploadType<Buffer_t>
+    {
+        Buffer.Upload({reinterpret_cast<const u8*>(Src.data()), Src.size_bytes()});
+    }
+
+    void Upload(const eastl::span<const T> Src, const u64 Offset) requires BufferUploadType<Buffer_t>
+    {
+        const u64 offsetBytes = sizeof(T) * Offset;
+        Buffer.Upload({reinterpret_cast<const u8*>(Src.data()), Src.size_bytes()}, offsetBytes);
+    }
+
+    void Write(const eastl::span<const T> Src, const u64 Offset = 0) requires BufferWriteType<Buffer_t>
+    {
+        const u64 offset = sizeof(T) * Offset;
+        Buffer.Write({reinterpret_cast<const u8*>(Src.data()), Src.size_bytes()}, offset);
+    }
+
+    [[nodiscard]] u64 GetSize() const { return Count; }
+
+    Shader::GPUPtr<T> Ptr(const u64 Index = 0)
+    {
+        const u64 byteOffset = sizeof(T) * Index;
+        return Buffer.Ptr(byteOffset).template TypeCast<T>();
+    }
+
+    Shader::GPUSpan<T> Slice(u64 First, u64 Count) {}
+
+    [[nodiscard]] IRenderCore* GetCore() const {return Buffer.GetCore();}
 
 private:
     friend class Renderer;
-    using Inner = Buffer<Type>;
-    Inner InnerBuffer{};
+    Buffer_t Buffer{};
     u64 Count{0};
 };
 
-export template<typename T>
-using GPUArray = Array<T, BufferType::GPU>;
-export template<typename T>
-using HostVisibleArray = Array<T, BufferType::HostVisible>;
-export template<typename T>
-using DynamicArray = Array<T, BufferType::Dynamic>;
-export template<typename T>
-using ReadbackArray = Array<T, BufferType::Readback>;
+template<typename T>
+concept ArrayType = eastl::is_same_v<ArrayBase<typename T::ElementT, typename T::BufferT>, T>;
 
-template<typename T, BufferType Type>
-Array<T, Type>::~Array()
-{
-    Reset();
-}
+export template<typename T> using GPUArray = ArrayBase<T, GPUBuffer>;
+export template<typename T> using MappedArray = ArrayBase<T, MappedBuffer>;
+export template<typename T> using ReadbackArray = ArrayBase<T, ReadbackBuffer>;
 
-template<typename T, BufferType Type>
-Array<T, Type>::Array(Array&& Other) noexcept
-    : InnerBuffer{eastl::move(Other.InnerBuffer)}
-    , Count{eastl::exchange(Other.Count, 0)}
-{}
-
-template<typename T, BufferType Type>
-Array<T, Type>& Array<T, Type>::operator=(Array&& Other) noexcept
-{
-    if (this == &Other) return *this;
-
-    InnerBuffer = eastl::move(Other.InnerBuffer);
-    Count = eastl::exchange(Other.Count, 0);
-    return *this;
-}
-
-template<typename T, BufferType Type>
-void Array<T, Type>::Reset()
-{
-    InnerBuffer.Reset();
-    Count = 0;
-}
-
-template<typename T, BufferType Type>
-void Array<T, Type>::Resize(const u64 NewSize)
-{
-    InnerBuffer.Resize(NewSize * sizeof(T));
-    Count = NewSize;
-}
-
-template<typename T, BufferType Type>
-BufferHandle Array<T, Type>::GetHandle() const
-{
-    return InnerBuffer.GetHandle();
-}
-
-template<typename T, BufferType Type>
-void Array<T, Type>::Write(const eastl::span<const T> Src, const u64 First, const BufferUploadMode Mode)
-{
-    const u64 sizeBytes = Src.size_bytes();
-    const u64 offset = sizeof(T) * First;
-    InnerBuffer.WriteRange(ConstByteView{reinterpret_cast<const u8*>(Src.data()), sizeBytes}, Mode, sizeBytes, offset);
-}
-
-template<typename T, BufferType Type>
-Shader::GPUPtr<T> Array<T, Type>::Ptr(const u64 Index)
-{
-    const u64 byteOffset = sizeof(T) * Index;
-    return InnerBuffer.Ptr(byteOffset).template TypeCast<T>();
-}
-
-template<typename T, BufferType Type>
-Shader::GPUSpan<T> Array<T, Type>::Slice(u64 First, u64 Count) {}
 }

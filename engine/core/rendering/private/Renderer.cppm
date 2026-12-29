@@ -1,6 +1,6 @@
 // Copyright © 2026 Caleb Cardin. All rights reserved.
 module;
-
+#include "CorvoriumApi.h"
 #include "common/Assert.hpp"
 #include "common/Logging.hpp"
 
@@ -13,6 +13,8 @@ import :RenderCore;
 import :VulkanCore;
 
 namespace Corvorium::Rendering {
+CRVM_API Log::Logger RenderLogger {"Rendering"};
+
 eastl::unique_ptr<IRenderCore> IRenderCore::Create(RenderingAPI Api)
 {
     switch (Api)

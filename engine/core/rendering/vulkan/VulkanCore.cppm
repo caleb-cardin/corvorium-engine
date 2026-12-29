@@ -19,6 +19,7 @@ import :VulkanQueue;
 import :VulkanBindlessManager;
 import :VulkanBufferManager;
 import :VulkanShaderCache;
+import :VulkanTransferScheduler;
 
 namespace Corvorium::Rendering::Vulkan {
 struct VulkanConfig {
@@ -87,13 +88,16 @@ public:
     [[nodiscard]] Result<ImageHandle> ImageCreate(Size2Du Size, Format Format, ImageUsageFlags Usage) override;
     [[nodiscard]] Result<ImageHandle> ImageCreate(Size3Du Size, Format Format, ImageUsageFlags Usage) override;
     void ImageDestroy(ImageHandle Image) override;
-    [[nodiscard]] Status ImageUploadBatchSync(eastl::span<ImageUpload> Uploads, eastl::vector<Status>& Results) override;
+    void ImageUploadBatch(eastl::span<const ImageUploadDesc> Uploads, eastl::vector<Status>& Results) override;
 
     [[nodiscard]] Result<Shader::TextureAccessor> CreateAccessorData(ImageHandle Image, SamplerPreset Sampler) override;
 
     [[nodiscard]] Result<BufferHandle> BufferCreate(const BufferCreateParams& Params) override;
+    [[nodiscard]] Status BufferResize(BufferHandle Buffer, u64 NewSize, bool CopyContents) override;
     void BufferDestroy(BufferHandle Buffer) override;
-    [[nodiscard]] Status BufferWriteRange(const BufferRange& Range, ConstByteView Data, BufferUploadMode Mode) override;
+
+    [[nodiscard]] Status BufferWrite(const BufferHandle& Buffer, ConstByteView Data, u64 Offset) override;
+    [[nodiscard]] Status BufferUpload(const BufferUploadDesc& Upload) override;
     [[nodiscard]] Status BufferIsReady(BufferHandle Handle) override;
     [[nodiscard]] Result<DeviceAddress> BufferGetDeviceAddress(BufferHandle Handle) override;
 
@@ -115,14 +119,16 @@ public:
     [[nodiscard]] VulkanBindlessManager* GetBindlessManager() const {return BindlessManager.get();}
     [[nodiscard]] VulkanBufferManager* GetBufferManager() const {return BufferManager.get();}
     [[nodiscard]] VulkanShaderCache* GetShaderCache() const {return ShaderCache.get();}
+    [[nodiscard]] VulkanTransferScheduler* GetTransferScheduler() const {return TransferScheduler.get();}
 
     [[nodiscard]] vk::CommandPool GetFrameCommandPool(const u32 Frame) const {return FrameDatas[Frame].CmdPool;}
 
 private:
 
     struct FrameData {
-        vk::CommandPool CmdPool;
-        vk::Fence InFlightFence;
+        vk::CommandPool CmdPool{};
+        vk::CommandBuffer TransferCommandBuffer{};
+        vk::Fence InFlightFence{};
     };
 
 private:
@@ -147,6 +153,8 @@ private:
     eastl::unique_ptr<VulkanBufferManager> BufferManager{};
 
     eastl::unique_ptr<VulkanShaderCache> ShaderCache{};
+
+    eastl::unique_ptr<VulkanTransferScheduler> TransferScheduler{};
 
     [[nodiscard]] bool InitInstance();
     [[nodiscard]] bool SelectPhysicalDevice();

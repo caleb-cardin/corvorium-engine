@@ -22,6 +22,7 @@ struct ImageCreateParams {
 
 class VulkanImage {
 public:
+    VulkanImage() = default;
 
     static Result<VulkanImage> Create(const ImageCreateParams& Params);
 
@@ -39,6 +40,8 @@ public:
 
     [[nodiscard]] vk::Extent3D GetExtent() const {return Extent;}
     [[nodiscard]] vk::Format GetFormat() const {return Format;}
+    [[nodiscard]] vk::ImageLayout GetLayout() const {return DefaultLayout;}
+    [[nodiscard]] vk::ImageAspectFlags GetAspect() const {return Aspect;}
 
 private:
     Auto<VulkanCore*> Core{nullptr};
@@ -48,7 +51,7 @@ private:
     VkDeviceSize AllocationOffset{};
     vk::Extent3D Extent{};
     vk::Format Format{};
-
-    VulkanImage() = default;
+    vk::ImageLayout DefaultLayout{}; // Is not guaranteed, only provides transitions with what this image should be transitioned from/to on use
+    vk::ImageAspectFlags Aspect{};
 };
 }

@@ -51,10 +51,14 @@ export using Size3Dd = Size3D<f64>;
 export using Offset3D = Size3D<i32>;
 
 export struct CRVM_API Rect3D {
+    Rect3D() = default;
+    Rect3D(const Rect2D& Lower)
+        : Offset{Lower.Offset.X, Lower.Offset.Y, 0}
+        , Size{Lower.Size.X, Lower.Size.Y, 1}
+    {}
     Offset3D Offset{};
     Size3Du Size{};
 };
-
 
 }
 

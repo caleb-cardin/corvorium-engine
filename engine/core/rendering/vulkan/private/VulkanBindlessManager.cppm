@@ -237,6 +237,8 @@ Result<ImageHandle> VulkanBindlessManager::CreateImage(const ImageCreateParams& 
 
     auto handle = ImageHandle::New();
 
+    VulkanTransferScheduler* transferScheduler = Core->GetTransferScheduler();
+
     ImageEntry imageEntry{eastl::move(imgResult.value())};
     if (Params.Usage & vk::ImageUsageFlagBits::eSampled)
     {
@@ -256,6 +258,9 @@ Result<ImageHandle> VulkanBindlessManager::CreateImage(const ImageCreateParams& 
 
     auto [it, success] = Images.try_emplace(handle, eastl::move(imageEntry));
     CRVM_ASSERT(success);
+
+    transferScheduler->InitImage(handle);
+
     return handle;
 }
 
@@ -265,7 +270,7 @@ void VulkanBindlessManager::DestroyImage(ImageHandle Image, const u32 CurrentFra
     ImagesToDestroy[CurrentFrame].emplace_back(Image);
 }
 
-VulkanImage* VulkanBindlessManager::GetImage(ImageHandle Image)
+VulkanImage* VulkanBindlessManager::GetImage(const ImageHandle Image)
 {
     if (Images.contains(Image))
     {
@@ -274,7 +279,21 @@ VulkanImage* VulkanBindlessManager::GetImage(ImageHandle Image)
     return nullptr;
 }
 
-u32 VulkanBindlessManager::GetBindlessImageIndex(ImageHandle Image, BindlessAccess Access)
+const VulkanImage* VulkanBindlessManager::GetImage(const ImageHandle Image) const
+{
+    if (Images.contains(Image))
+    {
+        return &Images.at(Image).Image;
+    }
+    return nullptr;
+}
+
+bool VulkanBindlessManager::Contains(const ImageHandle Image) const
+{
+    return Images.contains(Image);
+}
+
+u32 VulkanBindlessManager::GetBindlessImageIndex(const ImageHandle Image, const BindlessAccess Access)
 {
     if (Images.contains(Image))
     {
@@ -362,7 +381,7 @@ Status VulkanBindlessManager::CreateSamplerDescriptors()
         auto [it, success] = Samplers.try_emplace(Preset, SamplerEntry{res.value, slot});
         CRVM_LOG_RETURN_IF(!success, Fail(Error::InitializationFailed), VulkanLogger, kError, "Failed to create sampler preset");
 
-        PendingWrite& write = PendingDescriptorWrites.emplace_back();
+        PendingDescriptorWrite& write = PendingDescriptorWrites.emplace_back();
         write.Type = ResType;
         write.Slot = slot;
         write.Sampler = it->second.Sampler;
@@ -449,7 +468,7 @@ VulkanBindlessManager::BindlessSlot VulkanBindlessManager::RegisterTexture(
     SlotAllocator& alloc = BindlessSlotAlloc[static_cast<u32>(Type)];
     BindlessSlot slot = {alloc.Acquire()};
 
-    PendingWrite& write = PendingDescriptorWrites.emplace_back();
+    PendingDescriptorWrite& write = PendingDescriptorWrites.emplace_back();
     write.Type = Type;
     write.Slot = slot.Slot;
     write.View = View;

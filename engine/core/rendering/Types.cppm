@@ -11,8 +11,10 @@ import CommonTypes;
 export import RenderingCommon;
 import RenderEvents;
 import Primitives;
+import Logging;
 
 namespace Corvorium::Rendering {
+export extern CRVM_API Log::Logger RenderLogger; // This needs to be exposed due to the exported templates
 
 export enum class RenderingAPI : u8 {
     Auto,
@@ -44,6 +46,27 @@ export enum class Error : u32 {
 
     InternalError
 };
+
+constexpr const char* ToString(const Error Err)
+{
+    switch (Err)
+    {
+    case Error::InitializationFailed: return "InitializationFailed";
+    case Error::AlreadyInitialized: return "AlreadyInitialized";
+    case Error::InvalidParameters: return "InvalidParameters";
+    case Error::InvalidHandle: return "InvalidHandle";
+    case Error::NotSupported: return "NotSupported";
+    case Error::NotReady: return "NotReady";
+    case Error::WindowMinimized: return "WindowMinimized";
+    case Error::SwapchainOOD: return "SwapchainOOD";
+    case Error::ResourceNotFound: return "ResourceNotFound";
+    case Error::ShaderCompilationFailure: return "ShaderCompilationFailure";
+    case Error::ShaderInterfaceMismatch: return "ShaderInterfaceMismatch";
+    case Error::InternalError: return "InternalError";
+    default: return "Unknown";
+    }
+}
+
 
 export template<class V>
 using Result = ResultT<V, Error>;
@@ -138,56 +161,64 @@ export enum class SamplerPreset : u8 {
 export enum class BufferUsage : u8 {
     ShaderResource,
     Index,
-    Indirect
+    Indirect,
+    Staging,
 };
 
-export enum class BufferType : u8 {
+export enum class BufferMemory : u8 {
     GPU,
-    HostVisible,
-    Dynamic,
+    Mapped,
     Readback
-};
-
-export enum class BufferUploadMode : u8 {
-    Immediate,
-    Batched,
-    Async
 };
 
 export using DeviceAddress = u64;
 
 export enum class IndexBufferType : u8 {
-    u8,
-    u16,
-    u32
+    U8,
+    U16,
+    U32
 };
 
 export struct CRVM_API BufferCreateParams {
     BufferUsage Usage{};
-    BufferType Access{};
+    BufferMemory Memory{};
     u64 SizeBytes{0};
     const char* DebugName{};
 };
 
-export struct CRVM_API ArrayCreateParams {
+export struct CRVM_API BufferDesc {
+    BufferUsage Usage{};
+    u64 SizeBytes{0};
+    const char* DebugName{};
+};
+
+export struct CRVM_API ArrayDesc {
     BufferUsage Usage{};
     u64 Count{0};
     const char* DebugName{};
 };
 
-export struct CRVM_API BufferRange {
-    BufferHandle Handle{};
+export struct CRVM_API BufferUploadDesc {
+    BufferHandle Buffer{};
+    ConstByteView Data{};
     u64 Offset{};
+};
+
+export struct CRVM_API BufferCopyDesc {
+    BufferHandle Src{};
+    u64 SrcOffset{};
+    BufferHandle Dst{};
+    u64 DstOffset{};
     u64 Size{};
 };
 
-export struct CRVM_API ImageUpload {
+export struct CRVM_API ImageUploadDesc {
     ImageHandle Image{};
-    Rect2D Region{};
+    Rect3D Region{};
     ConstByteView Data{};
     Format DataFormat{};
     u32 ImageRowLength{};
-    bool DiscardContents{true};
+    bool DiscardContents{false};
 };
 
 }

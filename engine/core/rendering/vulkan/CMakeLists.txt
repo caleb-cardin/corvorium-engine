@@ -14,23 +14,22 @@ target_sources(CorvoriumEngine
         VulkanCore.cppm
         VulkanImage.cppm
         VulkanBuffer.cppm
-        #VulkanPipeline.cppm
-        #VulkanPipelineUtils.cppm
         VulkanQueue.cppm
         VulkanBindlessManager.cppm
         VulkanBufferManager.cppm
         VulkanSwapchain.cppm
         VulkanShaderCache.cppm
         VulkanCommandBuffer.cppm
+        VulkanTransferScheduler.cppm
         VulkanUtils.cppm
 
         private/VulkanCore.cppm
         private/VulkanImage.cppm
         private/VulkanBuffer.cppm
-        #private/VulkanPipeline.cppm
         private/VulkanQueue.cppm
         private/VulkanBindlessManager.cppm
         private/VulkanBufferManager.cppm
         private/VulkanShaderCache.cppm
         private/VulkanSwapchain.cppm
+        private/VulkanTransferScheduler.cppm
 )

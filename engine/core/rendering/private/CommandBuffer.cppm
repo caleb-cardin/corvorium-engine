@@ -54,9 +54,9 @@ void CommandBuffer::BindShaderProgram(const ShaderProgramHandle Program)
     CB_CALL(BindShaderProgram, Program);
 }
 
-void CommandBuffer::BindIndexBuffer(BufferHandle IndexBuffer, const IndexBufferType Type) const
+void CommandBuffer::BindIndexBuffer(BufferHandle IndexBuffer, const IndexBufferType Type, u64 Offset) const
 {
-    CB_CALL(BindIndexBuffer, IndexBuffer, Type);
+    CB_CALL(BindIndexBuffer, IndexBuffer, Type, Offset);
 }
 
 void CommandBuffer::PushData(Shader::GPUPtr<Shader::FrameData> Frame, Shader::GPUPtr<void> Draw) const

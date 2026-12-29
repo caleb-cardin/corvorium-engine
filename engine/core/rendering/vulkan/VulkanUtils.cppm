@@ -174,6 +174,26 @@ void GetSupportedRenderTargetFormats(vk::PhysicalDevice PhysicalDevice, vk::Form
 }
 
 // ======================================================
+// Helpers
+// ======================================================
+
+bool IsRectWithinExtent(const vk::Extent2D Container, const vk::Rect2D Inside)
+{
+    if (Inside.offset.x < 0 || Inside.offset.y < 0) return false;
+    if (Inside.offset.x + Inside.extent.width > Container.width || Inside.offset.y + Inside.extent.height > Container.height) return false;
+    return true;
+}
+
+bool IsRectWithinExtent(const vk::Extent3D Container, const vk::Offset3D RectOffset, const vk::Extent3D RectSize)
+{
+    if (RectOffset.x < 0 || RectOffset.y < 0 || RectOffset.z < 0) return false;
+    if (RectOffset.x + RectSize.width > Container.width
+        || RectOffset.y + RectSize.height > Container.height
+        || RectOffset.z + RectSize.depth > Container.depth) return false;
+    return true;
+}
+
+// ======================================================
 // Conversions
 // ======================================================
 
@@ -182,8 +202,13 @@ inline vk::Extent3D ToVulkanExtent(const Size3Du Size) { return {Size.X, Size.Y,
 inline vk::Extent3D AugmentExtent(const vk::Extent2D Size) { return {Size.width, Size.height, 1}; }
 
 inline vk::Offset2D ToVulkanOffset(const Offset2D Offset) { return {Offset.X, Offset.Y}; }
-inline vk::Offset3D ToVulkanOffset(const Offset3D Offset) { return {Offset.X, Offset.Y, Offset.X}; }
+inline vk::Offset3D ToVulkanOffset(const Offset3D Offset) { return {Offset.X, Offset.Y, Offset.Z}; }
 inline vk::Offset3D AugmentOffset(const vk::Offset2D Size) { return {Size.x, Size.y, 0}; }
+
+inline vk::Rect2D ToVulkanRect2D(const Rect2D Rect)
+{
+    return {vk::Offset2D{Rect.Offset.X, Rect.Offset.Y}, vk::Extent2D{Rect.Size.X, Rect.Size.Y}};
+}
 
 inline vk::ImageUsageFlags ToVulkanType(const ImageUsageFlags Flags)
 {
@@ -498,11 +523,11 @@ vk::IndexType ToVulkanType(const IndexBufferType InType)
 {
     switch (InType)
     {
-    case IndexBufferType::u8:
+    case IndexBufferType::U8:
         return vk::IndexType::eUint8;
-    case IndexBufferType::u16:
+    case IndexBufferType::U16:
         return vk::IndexType::eUint16;
-    case IndexBufferType::u32:
+    case IndexBufferType::U32:
         return vk::IndexType::eUint32;
     default:
         CRVM_ASSERT_MSG(false, "Unexpected index buffer type.");

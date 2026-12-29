@@ -88,6 +88,15 @@ bool VulkanCore::Initialize(const RenderCreateParams& Params)
     }
     BufferManager = eastl::make_unique<VulkanBufferManager>(eastl::move(bufferRes.value()));
 
+    // Uploader needs to be created after BindlessManager
+    auto transferSchedRes = VulkanTransferScheduler::Create(this);
+    if (!transferSchedRes)
+    {
+        Teardown();
+        return false;
+    }
+    TransferScheduler = eastl::make_unique<VulkanTransferScheduler>(eastl::move(transferSchedRes.value()));
+
     // Shader cache needs to be created after BindlessManager
     auto shaderCacheResult = VulkanShaderCache::Create(this, Params.ShaderIncludePaths);
     if (!shaderCacheResult)
@@ -150,6 +159,8 @@ Status VulkanCore::BeginFrame()
     BufferManager->NotifyFrameCompleted(CurrentFrame);
 
     FrameActiveSwapchains.clear();
+
+    TransferScheduler->Reset(CurrentFrame);
 
     return {};
 }
@@ -231,6 +242,28 @@ Status VulkanCore::EndFrame()
     submitStorage.reserve(FrameActiveSwapchains.size());
 
     eastl::vector<vk::SubmitInfo2> submitInfos{};
+
+    vk::CommandBufferSubmitInfo transferCmdInfo{};
+    if (TransferScheduler->HasPending())
+    {
+        const vk::CommandBuffer cmd = FrameDatas[CurrentFrame].TransferCommandBuffer;
+
+        vk::CommandBufferBeginInfo begin{};
+        begin.flags = vk::CommandBufferUsageFlagBits::eOneTimeSubmit;
+        vk::Result res = cmd.begin(begin);
+        CRVM_ASSERT(res == vk::Result::eSuccess);
+
+        TransferScheduler->Record(cmd, CurrentFrame);
+        transferCmdInfo.commandBuffer = cmd;
+        vk::SubmitInfo2& submit = submitInfos.emplace_back();
+        submit.commandBufferInfoCount = 1;
+        submit.pCommandBufferInfos = &transferCmdInfo;
+
+        res = cmd.end();
+        CRVM_ASSERT(res == vk::Result::eSuccess);
+    }
+    BufferManager->ClearPending(CurrentFrame);
+
     for (auto handle: FrameActiveSwapchains)
     {
         if (!Swapchains.contains(handle)) continue;
@@ -347,172 +380,12 @@ void VulkanCore::ImageDestroy(const ImageHandle Image)
     BindlessManager->DestroyImage(Image, CurrentFrame);
 }
 
-Status VulkanCore::ImageUploadBatchSync(const eastl::span<ImageUpload> Uploads, eastl::vector<Status>& Results)
+void VulkanCore::ImageUploadBatch(const eastl::span<const ImageUploadDesc> Uploads, eastl::vector<Status>& Results)
 {
-    if (Uploads.empty()) return {};
-    Results.clear();
-    Results.resize(Uploads.size(), {});
-
-    // TODO: all uploads/readbacks should go through a shared source, managing this better than a temporary transient pool
-    vk::CommandPoolCreateInfo poolInfo{};
-    poolInfo.flags = vk::CommandPoolCreateFlagBits::eTransient;
-    poolInfo.queueFamilyIndex = QueueManager.GetFamily(QueueRole::Transfer);
-    auto commandPoolRes = Device.createCommandPool(poolInfo);
-    CRVM_LOG_RETURN_IF(!commandPoolRes.has_value(), Fail(Error::InternalError), VulkanLogger, kError, "Failed to upload to image");
-    vk::CommandPool pool = commandPoolRes.value;
-
-    vk::CommandBufferAllocateInfo cmdInfo{};
-    cmdInfo.commandPool = pool;
-    cmdInfo.commandBufferCount = 1;
-
-    vk::CommandBuffer cmdBuf;
-    vk::Result res = Device.allocateCommandBuffers(&cmdInfo, &cmdBuf);
-    CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, Fail(Error::InternalError), VulkanLogger, kError, "Failed to upload to image");
-
-    vk::CommandBufferBeginInfo beginInfo{};
-    res = cmdBuf.begin(beginInfo);
-    CRVM_LOG_RETURN_IF(res != vk::Result::eSuccess, Fail(Error::InternalError), VulkanLogger, kError, "Failed to upload to image");
-
-    u64 stagingSize = 0;
-    for (const auto& upload : Uploads)
-    {
-        const u64 align = Util::FormatTexelSize(upload.DataFormat);
-        stagingSize = (stagingSize + align - 1) / align * align + upload.Data.size();
-    }
-    auto bufferRes = VulkanBuffer::CreateStaging(this, stagingSize);
-    CRVM_LOG_RETURN_IF(!bufferRes, Fail(bufferRes.error()), VulkanLogger, kError, "Failed to upload to image");
-    VulkanBuffer buffer = eastl::move(bufferRes.value());
-
-    auto* staging = static_cast<u8*>(buffer.GetMapped());
-    CRVM_ASSERT(staging);
-
-    eastl::set<ImageHandle> imagesWithBarriers{};
-    eastl::vector<vk::ImageMemoryBarrier2> barriers{};
-    barriers.reserve(Uploads.size());
-    eastl::vector<VulkanImage*> images{};
-    images.reserve(Uploads.size());
-    eastl::vector<u64> offsets{};
-    offsets.reserve(Uploads.size());
-
-    u64 stagingOffset = 0;
     for (u32 i = 0; const auto& upload : Uploads)
     {
-        VulkanImage* image = BindlessManager->GetImage(upload.Image);
-        images.emplace_back(image); // purposefully insert if null so images<->uploads remains 1-1
-        auto& savedOffset = offsets.emplace_back(0); // same here
-
-        if (!image)
-        {
-            CRVM_LOG(VulkanLogger, kError, "Image not found for upload");
-            Results[i++] = Fail(Error::ResourceNotFound);
-            continue;
-        }
-
-        const vk::Format format = Util::ToVulkanType(upload.DataFormat);
-        if (format != vk::Format::eUndefined && format != image->GetFormat())
-            CRVM_LOG(VulkanLogger, kWarning, "Filling an image with format mismatch.");
-
-        const u64 align = Util::FormatTexelSize(upload.DataFormat);
-        stagingOffset += (align - stagingOffset % align) % align; // padding
-        savedOffset = stagingOffset;
-        std::memcpy(staging + stagingOffset, upload.Data.data(), upload.Data.size());
-        stagingOffset += upload.Data.size();
-
-        if (imagesWithBarriers.contains(upload.Image))
-        {
-            ++i;
-            continue;
-        }
-        imagesWithBarriers.insert(upload.Image);
-        vk::ImageMemoryBarrier2& barrier = barriers.emplace_back();
-        if (upload.DiscardContents)
-        {
-            barrier.oldLayout = vk::ImageLayout::eUndefined;
-        }
-        else
-        {
-            barrier.oldLayout = vk::ImageLayout::eShaderReadOnlyOptimal;
-        }
-        barrier.srcStageMask = vk::PipelineStageFlagBits2::eNone;
-        barrier.srcAccessMask = vk::AccessFlagBits2::eNone;
-        barrier.dstStageMask = vk::PipelineStageFlagBits2::eCopy;
-        barrier.dstAccessMask = vk::AccessFlagBits2::eTransferWrite;
-        barrier.newLayout = vk::ImageLayout::eTransferDstOptimal;
-        barrier.srcQueueFamilyIndex = vk::QueueFamilyIgnored;
-        barrier.dstQueueFamilyIndex = vk::QueueFamilyIgnored;
-        barrier.image = image->GetImage();
-        barrier.subresourceRange = {vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1};
-
-        i++;
+        Results[i++] = TransferScheduler->UploadImage(upload);
     }
-    buffer.Flush();
-
-    vk::DependencyInfo dependencyInfo{};
-    dependencyInfo.imageMemoryBarrierCount = static_cast<u32>(barriers.size());
-    dependencyInfo.pImageMemoryBarriers = barriers.data();
-
-    cmdBuf.pipelineBarrier2(&dependencyInfo);
-
-    for (u32 i = 0; const auto& upload : Uploads)
-    {
-        VulkanImage* image = images[i];
-        if (!image)
-        {
-            i++;
-            continue;
-        }
-
-        vk::BufferImageCopy region{};
-        region.bufferOffset = offsets[i] + upload.Region.Offset.X * Util::FormatTexelSize(upload.DataFormat);
-        region.bufferRowLength = upload.ImageRowLength;
-        region.bufferImageHeight = 0;
-        region.imageSubresource = {vk::ImageAspectFlagBits::eColor, 0, 0, 1};
-        region.imageOffset = Util::AugmentOffset(Util::ToVulkanOffset(upload.Region.Offset));
-        region.imageExtent = Util::AugmentExtent(Util::ToVulkanExtent(upload.Region.Size));
-
-        cmdBuf.copyBufferToImage(buffer.GetBuffer(), image->GetImage(), vk::ImageLayout::eTransferDstOptimal, 1, &region);
-        i++;
-    }
-
-    for (auto& barrier : barriers)
-    {
-        barrier.srcStageMask = vk::PipelineStageFlagBits2::eCopy;
-        barrier.srcAccessMask = vk::AccessFlagBits2::eTransferWrite;
-        barrier.dstStageMask = vk::PipelineStageFlagBits2::eNone;
-        barrier.dstAccessMask = vk::AccessFlagBits2::eNone;
-        barrier.oldLayout = vk::ImageLayout::eTransferDstOptimal;
-        barrier.newLayout = vk::ImageLayout::eShaderReadOnlyOptimal;
-    }
-
-    cmdBuf.pipelineBarrier2(&dependencyInfo);
-
-    res = cmdBuf.end();
-    CRVM_ASSERT(res == vk::Result::eSuccess);
-
-    vk::FenceCreateInfo fenceInfo{};
-    auto fenceRes = Device.createFence(fenceInfo);
-    CRVM_ASSERT(fenceRes.has_value());
-
-    vk::Fence fence = fenceRes.value;
-
-    vk::CommandBufferSubmitInfo cmdSubmit{};
-    cmdSubmit.commandBuffer = cmdBuf;
-
-    vk::SubmitInfo2 submitInfo;
-    submitInfo.pCommandBufferInfos = &cmdSubmit;
-    submitInfo.commandBufferInfoCount = 1;
-
-    auto* transferQueue = QueueManager.Get(QueueRole::Transfer);
-    res = transferQueue->Submit({&submitInfo, 1}, fence);
-    CRVM_ASSERT(res == vk::Result::eSuccess);
-
-    res = Device.waitForFences(1, &fence, true, kMaxTimeout);
-    CRVM_ASSERT(res == vk::Result::eSuccess);
-
-    Device.destroyFence(fence);
-    Device.destroyCommandPool(pool);
-
-    return {};
 }
 
 Result<Shader::TextureAccessor> VulkanCore::CreateAccessorData(ImageHandle Image, SamplerPreset Sampler)
@@ -529,14 +402,24 @@ Result<BufferHandle> VulkanCore::BufferCreate(const BufferCreateParams& Params)
     return BufferManager->CreateBuffer(Params);
 }
 
+Status VulkanCore::BufferResize(const BufferHandle Buffer, const u64 NewSize, const bool CopyContents)
+{
+    return BufferManager->ResizeBuffer(Buffer, NewSize, CopyContents);
+}
+
 void VulkanCore::BufferDestroy(const BufferHandle Buffer)
 {
     BufferManager->DestroyBuffer(Buffer, CurrentFrame);
 }
 
-Status VulkanCore::BufferWriteRange(const BufferRange& Range, const ConstByteView Data, const BufferUploadMode Mode)
+Status VulkanCore::BufferWrite(const BufferHandle& Buffer, const ConstByteView Data, const u64 Offset)
 {
-    return BufferManager->WriteBufferRange(Range, Data, Mode);
+    return BufferManager->BufferWrite(Buffer, Data, Offset);
+}
+
+Status VulkanCore::BufferUpload(const BufferUploadDesc& Upload)
+{
+    return TransferScheduler->UploadBuffer(Upload);
 }
 
 Status VulkanCore::BufferIsReady(BufferHandle Handle)
@@ -546,7 +429,7 @@ Status VulkanCore::BufferIsReady(BufferHandle Handle)
 
 Result<DeviceAddress> VulkanCore::BufferGetDeviceAddress(const BufferHandle Handle)
 {
-    return BufferManager->GetBufferDeviceAddress(Handle, CurrentFrame);
+    return BufferManager->GetBufferDeviceAddress(Handle);
 }
 
 bool VulkanCore::InitInstance()
@@ -572,7 +455,7 @@ bool VulkanCore::InitInstance()
 #endif
     };
 
-    constexpr u32 instanceExtCount = sizeof(instanceExtensions) / sizeof(instanceExtensions[0]);
+    constexpr u32 instanceExtCount = eastl::size(instanceExtensions);
 
 
 #ifdef CORVORIUM_DEBUG
@@ -868,6 +751,10 @@ bool VulkanCore::InitFrameData()
     poolInfo.flags = vk::CommandPoolCreateFlagBits::eResetCommandBuffer;
     poolInfo.queueFamilyIndex = QueueManager.GetFamily(QueueRole::Graphics);
 
+    vk::CommandBufferAllocateInfo alloc{};
+    alloc.commandBufferCount = 1;
+
+
     vk::FenceCreateInfo fenceInfo{};
     fenceInfo.flags = vk::FenceCreateFlagBits::eSignaled;
 
@@ -876,6 +763,15 @@ bool VulkanCore::InitFrameData()
         auto poolRes = Device.createCommandPool(poolInfo);
         CRVM_LOG_RETURN_IF(!poolRes.has_value(), false, VulkanLogger, kCritical, "Failed to create frame command pool");
         frame.CmdPool = poolRes.value;
+
+        alloc.commandPool = frame.CmdPool;
+        auto transferCmdRes = Device.allocateCommandBuffers(&alloc, &frame.TransferCommandBuffer);
+        CRVM_LOG_RETURN_IF(transferCmdRes != vk::Result::eSuccess,
+                           false,
+                           VulkanLogger,
+                           kCritical,
+                           "Failed to create frame transfer cmd buffer");
+
         auto fenceRes = Device.createFence(fenceInfo);
         CRVM_LOG_RETURN_IF(!fenceRes.has_value(), false, VulkanLogger, kCritical, "Failed to create frame fence");
         frame.InFlightFence = fenceRes.value;
@@ -891,6 +787,7 @@ void VulkanCore::Teardown()
         CRVM_ASSERT(res == vk::Result::eSuccess);
 
         ShaderCache.reset();
+        TransferScheduler.reset();
         BufferManager.reset();
         BindlessManager.reset();
 
